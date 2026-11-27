@@ -1,0 +1,363 @@
+{
+  "config": {
+    "abort": {
+      "single_instance_allowed": "FMI Open Data is already set up. Add sensors and warnings from its integration page.",
+      "reconfigure_successful": "Settings saved."
+    },
+    "step": {
+      "old_setup": {
+        "title": "FMI Open Data",
+        "description": "An old version of the FMI integration is already in use. You can move the old setup, with its history, straight to the new version. You can also set up the new version beside the old one.",
+        "menu_options": {
+          "move": "Move the old setup to the new version",
+          "new": "Set up the new version beside the old one"
+        }
+      },
+      "user": {
+        "title": "FMI Open Data",
+        "description": "Choose the language FMI Open Data uses. The choice affects the query and parameter names shown when adding measurements, the language of the data FMI returns, and the language of warning texts.",
+        "data": {
+          "language": "Language used in API calls"
+        }
+      },
+      "reconfigure": {
+        "title": "FMI Open Data",
+        "description": "Choose the language FMI Open Data uses. The choice applies to every station and place.",
+        "data": {
+          "language": "Language used in API calls"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Stale data",
+        "description": "When a sensor's newest data is older than this, the binary sensor for stale data turns on, and a repair issue can tell you what is wrong.\n\nThe settings apply to every sensor, and a measurement's own settings can turn its repair issue off or give it a limit of its own. Daily, monthly and yearly statistics are only reported once the period is over, so for those the limit is never shorter than three days, two months or two years, and for STUK's air radioactivity six weeks. FMI lets each query reach back only so far, a week for the 10-minute observations, and a longer limit ends there.",
+        "data": {
+          "no_data_issue": "Raise a repair issue when a sensor stops getting data",
+          "no_data_issue_hours": "Hours without new data before the data is considered stale"
+        }
+      }
+    }
+  },
+  "config_subentries": {
+    "station": {
+      "entry_type": "Station",
+      "initiate_flow": {
+        "user": "Add measurements",
+        "reconfigure": "Change station"
+      },
+      "error": {
+        "no_parameters": "Choose at least one thing to measure.",
+        "connection_problem": "Could not reach FMI. Try again in a moment.",
+        "no_data": "FMI returned no data for this place. Check the place and try again.",
+        "keep_one": "At least one measurement has to stay. The whole station can be removed on the integration page."
+      },
+      "abort": {
+        "cannot_connect": "Could not reach FMI. Try again in a moment.",
+        "already_configured": "These measurements are already set up.",
+        "measurements_added": "Measurements added to {stations}.",
+        "reconfigure_successful": "Station updated."
+      },
+      "step": {
+        "user": {
+          "title": "What do you want to measure?",
+          "description": "Choose one or more. Search by name, such as rain or snow. The stations are chosen in the next step.",
+          "data": {
+            "parameters": "Measurements"
+          }
+        },
+        "station": {
+          "title": "Station",
+          "description": "Where is {measurement} read? Nearest first. Listed are the stations that have reported this measurement recently.",
+          "data": {
+            "station": "Station",
+            "show_all": "Show all of the query's stations"
+          },
+          "data_description": {
+            "show_all": "Also the stations that have not reported this measurement recently."
+          }
+        },
+        "point": {
+          "title": "Forecast location",
+          "description": "Where is the {measurement} forecast for?",
+          "data": {
+            "point": "Place",
+            "place_name": "Place name"
+          },
+          "data_description": {
+            "place_name": "Shown as the device's name, in front of the measurement sensors' names."
+          }
+        },
+        "named_place": {
+          "title": "Place",
+          "description": "This query has no stations. Type the name of the place {measurement} is read for, such as Kotka.",
+          "data": {
+            "place": "Place name"
+          }
+        },
+        "names": {
+          "title": "Names",
+          "description": "The names are filled in. Home Assistant shows the station's name in front of the sensors' names. The names can be changed in Home Assistant later."
+        },
+        "reconfigure": {
+          "title": "Edit station",
+          "menu_options": {
+            "add_measurements": "Add measurements",
+            "measurement": "Change a measurement's settings",
+            "remove_measurements": "Remove measurements"
+          }
+        },
+        "add_measurements": {
+          "title": "Add measurements",
+          "description": "Only the data the station measures is listed.",
+          "data": {
+            "parameters": "Measurements"
+          }
+        },
+        "measurement": {
+          "title": "Measurement",
+          "data": {
+            "measurement": "Measurement"
+          }
+        },
+        "settings": {
+          "title": "Settings",
+          "description": "{measurement}",
+          "data": {
+            "unit": "Unit",
+            "negative_as_zero": "Report -1 as 0. Helpful with parameters that return -1 when there is no measurable value, such as precipitation on days when it has not rained.",
+            "no_data_issue": "Raise a repair issue when the sensor stops getting data",
+            "no_data_issue_hours": "Hours without new data before the data is considered stale",
+            "forecast_hours": "Forecast hours to show",
+            "forecast_past_hours": "Forecast history to show (hours)",
+            "forecast_step": "Time step between two forecast values in minutes"
+          },
+          "data_description": {
+            "unit": "If you leave the field empty, FMI's own unit is used. It is not available for every parameter.",
+            "no_data_issue": "Turn it off for a measurement that is only made for part of the year, such as sea ice. Repair issues have to be on in the integration's own settings too.",
+            "no_data_issue_hours": "If you leave the field empty, the integration's own setting is used. The sensor turns unknown once its latest value is at least this old."
+          }
+        },
+        "remove_measurements": {
+          "title": "Remove measurements",
+          "description": "The entities of the removed measurements are removed.",
+          "data": {
+            "measurements": "To remove"
+          }
+        }
+      }
+    },
+    "place": {
+      "entry_type": "Place",
+      "initiate_flow": {
+        "user": "Add place",
+        "reconfigure": "Change place"
+      },
+      "error": {
+        "nothing_followed": "Choose the weather forecast, warning types or both.",
+        "no_forecast": "FMI has no forecast for this place. Pick a place in Finland or nearby.",
+        "connection_problem": "Could not reach FMI. Try again in a moment."
+      },
+      "abort": {
+        "already_configured": "This place is already set up.",
+        "reconfigure_successful": "Place updated."
+      },
+      "step": {
+        "user": {
+          "title": "Place",
+          "description": "Pick the place on the map. A warning is included when its area covers the chosen place, or comes within the circle's radius.\n\nOn an island or by the shore, a radius of a kilometre or two makes sure the warnings for the nearby sea area are included.",
+          "data": {
+            "location": "Place",
+            "label": "Name",
+            "weather": "Weather forecast",
+            "warning_types": "Warning types"
+          },
+          "data_description": {
+            "label": "The place's name. Home Assistant shows it in front of the entities' names.",
+            "weather": "The weather entity shows FMI's forecast for it, hour by hour for about nine days, and by day and by half day.",
+            "warning_types": "Empty means no warnings are followed."
+          }
+        },
+        "reconfigure": {
+          "title": "Place",
+          "description": "Pick the place on the map. A warning is included when its area covers the chosen place, or comes within the circle's radius.\n\nOn an island or by the shore, a radius of a kilometre or two makes sure the warnings for the nearby sea area are included.",
+          "data": {
+            "location": "Place",
+            "label": "Name",
+            "weather": "Weather forecast",
+            "warning_types": "Warning types"
+          },
+          "data_description": {
+            "label": "The place's name. Home Assistant shows it in front of the entities' names.",
+            "weather": "The weather entity shows FMI's forecast for it, hour by hour for about nine days, and by day and by half day.",
+            "warning_types": "Empty means no warnings are followed."
+          }
+        }
+      }
+    },
+    "warning_map": {
+      "entry_type": "Warning map",
+      "initiate_flow": {
+        "user": "Add warning map",
+        "reconfigure": "Change warning map"
+      },
+      "error": {
+        "no_warning_types": "Choose at least one warning type."
+      },
+      "abort": {
+        "reconfigure_successful": "Warning map updated."
+      },
+      "step": {
+        "user": {
+          "title": "Warning map",
+          "description": "Every area in Finland and its sea areas with a warning. The sensor's data can be drawn on a map with map-feed-card.",
+          "data": {
+            "label": "Name",
+            "warning_types": "Warning types",
+            "hours_ahead": "Warnings ahead"
+          },
+          "data_description": {
+            "label": "The map's name. Home Assistant shows it in front of the sensor's name.",
+            "hours_ahead": "How soon a warning has to start to be included in the sensor's data. An area whose warnings come into force only later is drawn fainter. With 0, the sensor includes only the warnings in force."
+          }
+        },
+        "reconfigure": {
+          "title": "Warning map",
+          "description": "Every area in Finland and its sea areas with a warning. The sensor's data can be drawn on a map with map-feed-card.",
+          "data": {
+            "label": "Name",
+            "warning_types": "Warning types",
+            "hours_ahead": "Warnings ahead"
+          },
+          "data_description": {
+            "label": "The map's name. Home Assistant shows it in front of the sensor's name.",
+            "hours_ahead": "How soon a warning has to start to be included in the sensor's data. An area whose warnings come into force only later is drawn fainter. With 0, the sensor includes only the warnings in force."
+          }
+        }
+      }
+    }
+  },
+  "selector": {
+    "warning_types": {
+      "options": {
+        "wind": "Wind warning for land areas",
+        "sea_wind": "Wind warning for sea areas",
+        "thunderstorm": "Severe thunderstorm warning",
+        "sea_thunderstorm": "Severe thunderstorm warning for sea areas",
+        "rain": "Heavy rain warning",
+        "traffic_weather": "Traffic weather warning",
+        "pedestrian_safety": "Pedestrian weather warning",
+        "forest_fire_weather": "Wildfire warning",
+        "hot_weather": "Heat wave warning",
+        "cold_weather": "Cold warning",
+        "uv_note": "UV advisory",
+        "sea_wave_height": "Wave height warning",
+        "sea_water_height": "Sea level warning",
+        "sea_icing": "Ice accretion warning"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "warning_level": {
+        "state": {
+          "none": "No warning",
+          "yellow": "Yellow",
+          "orange": "Orange",
+          "red": "Red"
+        },
+        "name": "Warning level"
+      },
+      "warning_areas": {
+        "name": "Warning areas"
+      }
+    },
+    "event": {
+      "warning": {
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "issued": "Issued",
+              "updated": "Updated",
+              "cancelled": "Cancelled"
+            }
+          }
+        },
+        "name": "Warning"
+      }
+    },
+    "binary_sensor": {
+      "stale_data": {
+        "name": "{label} stale data"
+      }
+    }
+  },
+  "issues": {
+    "parameter_missing": {
+      "title": "FMI measurement {label} no longer gets data",
+      "description": "The station ({target_type} {target}) no longer reports \"{parameter}\", so the measurement has no value.\n\nThe station currently reports {available}.\n\nRemove the measurement from the station, and add one of these if you like."
+    },
+    "no_data": {
+      "title": "FMI measurement {label} no longer gets data",
+      "description": "The query {query_id} returns nothing at all for {target_type} {target}.\n\nThe station may have been decommissioned or renumbered, or it may no longer serve this query. Remove the measurement, and add it again at a station that has it."
+    },
+    "old_folder": {
+      "title": "Delete the old FMI folder",
+      "description": "FMI is now FMI Open Data, and its old folder {path} is no longer used. Delete the folder and restart Home Assistant."
+    }
+  },
+  "services": {
+    "get_observations": {
+      "name": "Get observations",
+      "description": "Gets one station's observations over a chosen time range straight from FMI, without a sensor for each value.",
+      "fields": {
+        "query": {
+          "name": "Query",
+          "description": "The ID of an FMI observation query, such as fmi::observations::weather::hourly."
+        },
+        "station": {
+          "name": "Station",
+          "description": "The station's FMISID."
+        },
+        "parameters": {
+          "name": "Parameters",
+          "description": "The parameters of the query to get, such as TA_PT1H_AVG."
+        },
+        "start": {
+          "name": "Start",
+          "description": "The start of the time range. By default 24 hours before the end."
+        },
+        "end": {
+          "name": "End",
+          "description": "The end of the time range. By default now."
+        },
+        "timestep": {
+          "name": "Step",
+          "description": "The time between values. By default the query's own."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "FMI Open Data is not set up."
+    },
+    "not_an_observation_query": {
+      "message": "{query} is not an FMI observation query."
+    },
+    "start_after_end": {
+      "message": "The start of the time range must be before the end of the time range."
+    },
+    "no_observations": {
+      "message": "FMI has no observations for this query, station and time range."
+    },
+    "refused": {
+      "message": "FMI refused the request with the message \"{message}\"."
+    },
+    "connection_problem": {
+      "message": "Could not reach FMI. Try again in a moment."
+    }
+  }
+}

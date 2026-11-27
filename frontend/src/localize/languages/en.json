@@ -1,0 +1,62 @@
+{
+    "common": {
+        "name": "FMI warnings",
+        "description": "The Finnish Meteorological Institute's weather and sea warnings for a chosen place",
+        "invalid_configuration": "Invalid configuration. Choose a warnings sensor of the fmi integration.",
+        "invalid_height": "Invalid height. height and max_height must be positive numbers of pixels, and height_mode auto, fixed or max.",
+        "invalid_row_step": "Invalid rounding. row_step must be full or half.",
+        "invalid_scroll_indicator": "Invalid scroll_indicator. It must be both, fade or scrollbar.",
+        "no_entity": "Entity {entity} not found",
+        "not_warnings": "{entity} is not a warnings sensor of the fmi integration",
+        "unavailable": "The warnings are not available right now",
+        "no_warnings": "No warnings",
+        "now": "now",
+        "period": "{start} – {end}",
+        "from": "from {start}",
+        "probability": "Probability {value}%",
+        "past": "Ended",
+        "ended": "ended {time}",
+        "cancelled": "cancelled, {time}",
+        "cancelled_untimed": "cancelled",
+        "close": "Close"
+    },
+    "levels": {
+        "yellow": "Yellow warning",
+        "orange": "Orange warning",
+        "red": "Red warning"
+    },
+    "types": {
+        "wind": "Wind",
+        "seaWind": "Sea wind",
+        "thunderstorm": "Thunderstorm",
+        "seaThunderstorm": "Sea thunderstorm",
+        "rain": "Heavy rain",
+        "trafficWeather": "Traffic",
+        "pedestrianSafety": "Pedestrians",
+        "forestFireWeather": "Forest fire",
+        "hotWeather": "Heat",
+        "coldWeather": "Cold",
+        "uvNote": "UV",
+        "seaWaveHeight": "Waves",
+        "seaWaterHeight": "Sea level",
+        "seaIcing": "Icing"
+    },
+    "editor": {
+        "entity": "Warnings sensor",
+        "entity_helper": "A warnings sensor of the fmi integration",
+        "title": "Title",
+        "show_timeline": "Show the timeline",
+        "show_timeline_helper": "Today and the next two days, a bar for each warning",
+        "show_past": "Show ended warnings",
+        "show_past_helper": "The last three warnings that ended or were cancelled in 30 days",
+        "row_step": "Rounding in a sections view",
+        "row_step_helper": "With automatic row height, the card's height is rounded up to whole rows, or to half rows to save space.",
+        "row_step_full": "Whole rows",
+        "row_step_half": "Half rows",
+        "scroll_indicator": "Scrolling",
+        "scroll_indicator_helper": "Shown when the card's height is limited and its content doesn't all fit",
+        "scroll_indicator_both": "Faded edge and scrollbar",
+        "scroll_indicator_fade": "Faded edge",
+        "scroll_indicator_scrollbar": "Scrollbar"
+    }
+}

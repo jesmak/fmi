@@ -1,0 +1,31 @@
+import type { ScrollIndicatorConfig } from "./fade";
+import type { LovelaceCardConfig } from "./hass";
+import type { RowStepConfig } from "./rows";
+
+/** One warning in the `warnings` attribute of the fmi integration's warning level sensor. */
+export interface Warning {
+    /** Not used by the card: FMI changes it on every reissue. */
+    id?: string;
+    type: string;
+    level: "yellow" | "orange" | "red";
+    event: string;
+    severity?: string;
+    /** ISO 8601. Null when FMI gives none: in force from the start. */
+    onset: string | null;
+    /** ISO 8601. Null when FMI gives none: in force until further notice. */
+    expires: string | null;
+    headline?: string;
+    description?: string;
+    impacts?: string;
+    probability?: number | null;
+    areas?: string[];
+    parameters?: Record<string, unknown>;
+}
+
+export interface FmiWarningsCardConfig extends LovelaceCardConfig, RowStepConfig, ScrollIndicatorConfig {
+    entity: string;
+    title?: string;
+    show_timeline?: boolean;
+    /** The last few warnings that have ended or were cancelled, under those in force. On unless false. */
+    show_past?: boolean;
+}
