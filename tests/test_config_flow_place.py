@@ -14,6 +14,7 @@ from test_weather import NOW, TAMPERE, FakeSession
 from custom_components.fmi_open_data.const import (
     CONF_LABEL,
     CONF_LANG,
+    CONF_LIGHTNING,
     CONF_LOCATION,
     CONF_STRUCTURE,
     CONF_WARNING_TYPES,
@@ -26,7 +27,14 @@ from custom_components.fmi_open_data.const import (
 
 HANKO = {"latitude": 59.823, "longitude": 22.968, "radius": 2000}
 # The form uses lower-case keys for the warning types. Subentries store FMI's names for them.
-FORM = {CONF_LOCATION: {**TAMPERE, "radius": 1000}, CONF_LABEL: "Tampere", CONF_WEATHER: True, CONF_WARNING_TYPES: ["wind", "sea_wind"]}
+NO_LIGHTNING = {"enabled": False, "radius_km": 50, "window_minutes": 60, "strikes": False}
+FORM = {
+    CONF_LOCATION: {**TAMPERE, "radius": 1000},
+    CONF_LABEL: "Tampere",
+    CONF_WEATHER: True,
+    CONF_WARNING_TYPES: ["wind", "sea_wind"],
+    CONF_LIGHTNING: NO_LIGHTNING,
+}
 
 
 @pytest.fixture
@@ -68,10 +76,14 @@ async def test_adding_a_place_with_its_forecast_and_warnings(hass: HomeAssistant
 async def test_a_new_place_is_named_after_home_and_follows_everything(hass: HomeAssistant, entry: MockConfigEntry):
     result = await hass.config_entries.subentries.async_init((entry.entry_id, SUBENTRY_PLACE), context={"source": SOURCE_USER})
 
-    suggested = {str(key): key.description["suggested_value"] for key in result["data_schema"].schema}
+    schema = result["data_schema"].schema
+    suggested = {str(key): key.description["suggested_value"] for key in schema if str(key) != CONF_LIGHTNING}
     assert suggested[CONF_LABEL] == hass.config.location_name
     assert suggested[CONF_WEATHER] is True
     assert suggested[CONF_WARNING_TYPES] == list(WARNING_TYPE_KEYS.values())
+    [lightning] = [value for key, value in schema.items() if str(key) == CONF_LIGHTNING]
+    in_section = {str(key): key.description["suggested_value"] for key in lightning.schema.schema}
+    assert in_section == {"enabled": True, "radius_km": 50, "window_minutes": 60, "strikes": False}
 
 
 async def test_a_place_follows_something(hass: HomeAssistant, entry: MockConfigEntry):

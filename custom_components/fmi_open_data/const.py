@@ -1,4 +1,5 @@
 import re
+from datetime import timedelta
 
 DOMAIN = "fmi_open_data"
 ATTRIBUTION = "Data provided by Finnish Meteorological Institute (FMI)"
@@ -124,3 +125,23 @@ DEFAULT_WARNINGS_RADIUS = 1000
 API_FORECAST_QUERY_ID = "fmi::forecast::edited::weather::scandinavia::point::multipointcoverage"
 FORECAST_DAYS = 10
 WEATHER_SCAN_INTERVAL = 30
+
+# Lightning near a place: FMI's own lightning location network. Each read asks for the whole window over a box around
+# the place's circle, so a strike that reaches FMI late is picked up by the next read.
+API_LIGHTNING_QUERY_ID = "fmi::observations::lightning::multipointcoverage"
+# A place's lightning settings, or None when lightning is not followed there.
+CONF_LIGHTNING = "lightning"
+CONF_LIGHTNING_ENABLED = "enabled"
+CONF_LIGHTNING_RADIUS = "radius_km"
+CONF_LIGHTNING_WINDOW = "window_minutes"
+CONF_LIGHTNING_STRIKES = "strikes"
+DEFAULT_LIGHTNING_RADIUS = 50
+DEFAULT_LIGHTNING_WINDOW = 60
+MAX_LIGHTNING_RADIUS = 300
+MAX_LIGHTNING_WINDOW = 360
+LIGHTNING_SCAN_INTERVAL = timedelta(minutes=1)
+# How long the last strikes are kept while FMI cannot be read, so that one failed read does not make the sensors
+# unavailable.
+LIGHTNING_OUTAGE_GRACE = timedelta(minutes=10)
+# The newest strikes in the circle that get a geo_location entity each. A storm overhead brings thousands in an hour.
+MAX_STRIKE_ENTITIES = 100

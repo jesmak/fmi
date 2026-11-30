@@ -37,8 +37,9 @@ def station(*measurements: dict, title: str = "Helsinki Kaisaniemi", target_type
     )
 
 
-def place(label: str, latitude: float, longitude: float, radius: float = 0, weather: bool = False, warning_types=None):
-    """A place subentry of 4.0.0. It follows every warning type unless told otherwise."""
+def place(label: str, latitude: float, longitude: float, radius: float = 0, weather: bool = False, warning_types=None, lightning=None):
+    """A place subentry of 4.0.0. It follows every warning type unless told otherwise, and lightning when given its
+    settings."""
     from homeassistant.config_entries import ConfigSubentryData
 
     from custom_components.fmi_open_data.const import (
@@ -58,6 +59,7 @@ def place(label: str, latitude: float, longitude: float, radius: float = 0, weat
             CONF_LABEL: label,
             CONF_WEATHER: weather,
             CONF_WARNING_TYPES: WARNING_TYPES if warning_types is None else warning_types,
+            "lightning": lightning,
         },
         subentry_type=SUBENTRY_PLACE,
         title=label,

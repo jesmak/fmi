@@ -1,7 +1,8 @@
 import logging
+from datetime import datetime
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.const import MATCH_ALL
+from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.const import MATCH_ALL, UnitOfLength
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_point_in_utc_time
@@ -25,6 +26,7 @@ from .const import (
     WARNING_LEVELS,
 )
 from .icons import parameter_kind
+from .lightning import FMILightningCoordinator
 from .query_coordinator import FMIQueryCoordinator
 from .units import async_relabel_statistics, sensor_class, state_class
 from .warning_coordinator import FMIWarningsCoordinator
@@ -90,6 +92,12 @@ def get_warnings_config_attributes(coordinator: FMIWarningsCoordinator) -> dict:
 
 async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     for coordinator in entry.runtime_data.coordinators:
+        if isinstance(coordinator, FMILightningCoordinator):
+            async_add_entities(
+                [FMINearestLightningSensor(coordinator), FMILightningCountSensor(coordinator), FMILatestLightningSensor(coordinator)],
+                config_subentry_id=coordinator.subentry.subentry_id,
+            )
+            continue
         if isinstance(coordinator, FMIWarningsCoordinator):
             sensor = FMIWarningLevelSensor(coordinator)
         elif isinstance(coordinator, FMIWarningMapCoordinator):
@@ -308,3 +316,92 @@ class FMIWarningMapSensor(CoordinatorEntity[FMIWarningMapCoordinator], SensorEnt
             **self._feed_attributes,
             "geojson": {"type": "FeatureCollection", "features": self.coordinator.data.features},
         }
+
+
+class FMILightningSensor(CoordinatorEntity[FMILightningCoordinator], SensorEntity):
+    """What a place's lightning sensors have in common."""
+
+    _attr_attribution = ATTRIBUTION
+    _attr_has_entity_name = True
+    # The unique id's suffix after the coordinator's, and the translation key.
+    key: str
+
+    def __init__(self, coordinator: FMILightningCoordinator):
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.unique_id}_{self.key}"
+        self._attr_translation_key = f"lightning_{self.key}"
+        self._attr_device_info = coordinator.config_entry.runtime_data.devices[coordinator.subentry.subentry_id]
+
+
+class FMINearestLightningSensor(FMILightningSensor):
+    """How far the nearest strike within the radius over the window is. Unknown when there is none."""
+
+    key = "nearest"
+    _attr_icon = "mdi:flash"
+    _attr_device_class = SensorDeviceClass.DISTANCE
+    _attr_native_unit_of_measurement = UnitOfLength.KILOMETERS
+    _attr_suggested_display_precision = 1
+
+    @property
+    def native_value(self) -> float | None:
+        nearest = self.coordinator.data.nearest
+        return nearest.distance_km if nearest else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        nearest = self.coordinator.data.nearest
+        if nearest is None:
+            return {}
+        return {
+            ATTR_TIME: nearest.time.isoformat(),
+            "bearing": nearest.bearing,
+            "peak_current": nearest.peak_current,
+            "cloud": nearest.cloud,
+        }
+
+
+class FMILightningCountSensor(FMILightningSensor):
+    """How many strikes there were within the radius over the window."""
+
+    key = "strikes"
+    _attr_icon = "mdi:flash-outline"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def native_value(self) -> int:
+        return len(self.coordinator.data.strikes)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        cloud = sum(strike.cloud for strike in self.coordinator.data.strikes)
+        return {
+            "ground_strikes": len(self.coordinator.data.strikes) - cloud,
+            "cloud_strikes": cloud,
+            "radius_km": self.coordinator.radius_km,
+            "window_minutes": int(self.coordinator.window.total_seconds() // 60),
+        }
+
+
+class FMILatestLightningSensor(FMILightningSensor, RestoreSensor):
+    """When the newest strike within the radius was, kept over restarts and past the window."""
+
+    key = "latest"
+    _attr_icon = "mdi:flash-alert"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator: FMILightningCoordinator):
+        super().__init__(coordinator)
+        self._restored: datetime | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None and isinstance(last.native_value, datetime):
+            self._restored = last.native_value
+
+    @property
+    def native_value(self) -> datetime | None:
+        # Home Assistant saves the restore state even while the entity is unavailable, before any read has succeeded.
+        latest = self.coordinator.data.latest if self.coordinator.data is not None else None
+        if self._restored is not None and (latest is None or self._restored > latest):
+            return self._restored
+        return latest
