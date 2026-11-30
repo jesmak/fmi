@@ -156,7 +156,7 @@
         "reconfigure": "Muuta paikkaa"
       },
       "error": {
-        "nothing_followed": "Valitse sääennuste, varoitustyyppejä tai molemmat.",
+        "nothing_followed": "Valitse seurattavaksi sääennuste, varoitustyyppejä tai salamat.",
         "no_forecast": "Ilmatieteen laitoksella ei ole ennustetta tälle paikalle. Valitse paikka Suomesta tai sen läheltä.",
         "connection_problem": "FMI:hin ei saatu yhteyttä. Yritä hetken päästä uudelleen."
       },
@@ -178,6 +178,23 @@
             "label": "Paikan nimi. Home Assistant näyttää sen entiteettien nimien edessä.",
             "weather": "Sääentiteetti näyttää Ilmatieteen laitoksen ennusteen paikalle tunneittain noin yhdeksän päivän ajalta sekä päivittäin ja puolen vuorokauden jaksoissa.",
             "warning_types": "Tyhjä tarkoittaa, ettei varoituksia seurata."
+          },
+          "sections": {
+            "lightning": {
+              "name": "Salamat",
+              "description": "Ilmatieteen laitoksen salamanpaikannusverkon havaitsemat iskut paikan lähellä. Tämä säde koskee vain salamoita, kartan ympyrä varoituksia.",
+              "data": {
+                "enabled": "Seuraa salamoita",
+                "radius_km": "Säde",
+                "window_minutes": "Aikaikkuna",
+                "strikes": "Karttaentiteetti jokaiselle iskulle"
+              },
+              "data_description": {
+                "radius_km": "Kuinka kaukaa paikasta iskut lasketaan.",
+                "window_minutes": "Kuinka pitkältä ajalta iskut lasketaan ja näytetään.",
+                "strikes": "geo_location-entiteetti sadalle uusimmalle iskulle karttakortteja varten. Ne tulevat ja menevät iskujen mukana."
+              }
+            }
           }
         },
         "reconfigure": {
@@ -193,6 +210,23 @@
             "label": "Paikan nimi. Home Assistant näyttää sen entiteettien nimien edessä.",
             "weather": "Sääentiteetti näyttää Ilmatieteen laitoksen ennusteen paikalle tunneittain noin yhdeksän päivän ajalta sekä päivittäin ja puolen vuorokauden jaksoissa.",
             "warning_types": "Tyhjä tarkoittaa, ettei varoituksia seurata."
+          },
+          "sections": {
+            "lightning": {
+              "name": "Salamat",
+              "description": "Ilmatieteen laitoksen salamanpaikannusverkon havaitsemat iskut paikan lähellä. Tämä säde koskee vain salamoita, kartan ympyrä varoituksia.",
+              "data": {
+                "enabled": "Seuraa salamoita",
+                "radius_km": "Säde",
+                "window_minutes": "Aikaikkuna",
+                "strikes": "Karttaentiteetti jokaiselle iskulle"
+              },
+              "data_description": {
+                "radius_km": "Kuinka kaukaa paikasta iskut lasketaan.",
+                "window_minutes": "Kuinka pitkältä ajalta iskut lasketaan ja näytetään.",
+                "strikes": "geo_location-entiteetti sadalle uusimmalle iskulle karttakortteja varten. Ne tulevat ja menevät iskujen mukana."
+              }
+            }
           }
         }
       }
@@ -272,6 +306,20 @@
       },
       "warning_areas": {
         "name": "Varoitusalueet"
+      },
+      "lightning_nearest": {
+        "name": "Lähin salama"
+      },
+      "lightning_strikes": {
+        "name": "Salamaniskut"
+      },
+      "lightning_latest": {
+        "name": "Viimeisin salama"
+      }
+    },
+    "geo_location": {
+      "lightning_strike": {
+        "name": "Salamanisku"
       }
     },
     "event": {

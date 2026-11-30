@@ -156,7 +156,7 @@
         "reconfigure": "Change place"
       },
       "error": {
-        "nothing_followed": "Choose the weather forecast, warning types or both.",
+        "nothing_followed": "Choose the weather forecast, warning types or lightning to follow.",
         "no_forecast": "FMI has no forecast for this place. Pick a place in Finland or nearby.",
         "connection_problem": "Could not reach FMI. Try again in a moment."
       },
@@ -178,6 +178,23 @@
             "label": "The place's name. Home Assistant shows it in front of the entities' names.",
             "weather": "The weather entity shows FMI's forecast for it, hour by hour for about nine days, and by day and by half day.",
             "warning_types": "Empty means no warnings are followed."
+          },
+          "sections": {
+            "lightning": {
+              "name": "Lightning",
+              "description": "The strikes of FMI's lightning location network near the place. This radius is for lightning only, the circle on the map is for the warnings.",
+              "data": {
+                "enabled": "Follow lightning",
+                "radius_km": "Radius",
+                "window_minutes": "Time window",
+                "strikes": "A map entity for each strike"
+              },
+              "data_description": {
+                "radius_km": "How far from the place strikes are counted.",
+                "window_minutes": "How far back strikes are counted and shown.",
+                "strikes": "A geo_location entity for each of the 100 newest strikes, for map cards. They come and go with the strikes."
+              }
+            }
           }
         },
         "reconfigure": {
@@ -193,6 +210,23 @@
             "label": "The place's name. Home Assistant shows it in front of the entities' names.",
             "weather": "The weather entity shows FMI's forecast for it, hour by hour for about nine days, and by day and by half day.",
             "warning_types": "Empty means no warnings are followed."
+          },
+          "sections": {
+            "lightning": {
+              "name": "Lightning",
+              "description": "The strikes of FMI's lightning location network near the place. This radius is for lightning only, the circle on the map is for the warnings.",
+              "data": {
+                "enabled": "Follow lightning",
+                "radius_km": "Radius",
+                "window_minutes": "Time window",
+                "strikes": "A map entity for each strike"
+              },
+              "data_description": {
+                "radius_km": "How far from the place strikes are counted.",
+                "window_minutes": "How far back strikes are counted and shown.",
+                "strikes": "A geo_location entity for each of the 100 newest strikes, for map cards. They come and go with the strikes."
+              }
+            }
           }
         }
       }
@@ -272,6 +306,20 @@
       },
       "warning_areas": {
         "name": "Warning areas"
+      },
+      "lightning_nearest": {
+        "name": "Nearest lightning"
+      },
+      "lightning_strikes": {
+        "name": "Lightning strikes"
+      },
+      "lightning_latest": {
+        "name": "Latest lightning"
+      }
+    },
+    "geo_location": {
+      "lightning_strike": {
+        "name": "Lightning strike"
       }
     },
     "event": {
