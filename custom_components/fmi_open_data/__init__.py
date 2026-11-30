@@ -1,8 +1,8 @@
 """FMI data and weather warnings for Home Assistant.
 
 One config entry holds the language and the stale data settings. Every station, with the measurements read there,
-every place, with its weather forecast and warnings, and every warning map is a config subentry and a device. Each
-measurement, each place's forecast and warnings, and each warning map has its own coordinator.
+every place, with its weather forecast, warnings and lightning, and every warning map is a config subentry and a device.
+Each measurement, each place's forecast, warnings and lightning, and each warning map has its own coordinator.
 """
 
 import asyncio
@@ -19,6 +19,7 @@ from homeassistant.helpers.typing import ConfigType
 
 from .card import async_add_card_resource, async_remove_card_resource, async_serve_card
 from .const import (
+    CONF_LIGHTNING,
     CONF_MEASUREMENTS,
     CONF_STRUCTURE,
     CONF_WARNING_TYPES,
@@ -29,6 +30,7 @@ from .const import (
     SUBENTRY_STATION,
     SUBENTRY_WARNING_MAP,
 )
+from .lightning import FMILightningCoordinator
 from .migration import CONF_MOVE_FROM, async_check_old_folder, async_move_old_entries
 from .query_coordinator import FMIQueryCoordinator
 from .services import async_setup_services
@@ -39,7 +41,7 @@ from .weather_coordinator import FMIWeatherCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["sensor", "binary_sensor", "event", "weather"]
+PLATFORMS = ["sensor", "binary_sensor", "event", "weather", "geo_location"]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -50,8 +52,12 @@ ENTITY_DOMAINS = {
     FMIWarningMapCoordinator: ("sensor",),
     FMIWeatherCoordinator: ("weather",),
 }
+# A place's lightning sensors, by their unique id's suffix after the coordinator's. Its strikes are not registered.
+LIGHTNING_SENSORS = ("nearest", "strikes", "latest")
 
-type FMICoordinator = FMIQueryCoordinator | FMIWarningsCoordinator | FMIWarningMapCoordinator | FMIWeatherCoordinator
+type FMICoordinator = (
+    FMIQueryCoordinator | FMIWarningsCoordinator | FMIWarningMapCoordinator | FMIWeatherCoordinator | FMILightningCoordinator
+)
 
 
 @dataclass
@@ -93,6 +99,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: FMIConfigEntry) -> bool:
                 coordinators.append(FMIWarningsCoordinator(hass, entry, subentry, feed))
             if subentry.data.get(CONF_WEATHER):
                 coordinators.append(FMIWeatherCoordinator(hass, entry, subentry))
+            if subentry.data.get(CONF_LIGHTNING):
+                coordinators.append(FMILightningCoordinator(hass, entry, subentry))
         elif subentry.subentry_type == SUBENTRY_WARNING_MAP:
             coordinators.append(FMIWarningMapCoordinator(hass, entry, subentry, feed))
 
@@ -138,11 +146,17 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 def _remove_dropped_entities(hass: HomeAssistant, entry: FMIConfigEntry, coordinators) -> None:
-    """Remove the entities of measurements removed from a station, and of a place's forecast or warnings switched off.
+    """Remove the entities of measurements removed from a station, and of a place's forecast, warnings or lightning
+    switched off.
 
     Only the entities of the entry's current subentries are looked at. Removing a subentry removes its own.
     """
-    expected = {(domain, coordinator.unique_id) for coordinator in coordinators for domain in ENTITY_DOMAINS[type(coordinator)]}
+    expected = set()
+    for coordinator in coordinators:
+        if isinstance(coordinator, FMILightningCoordinator):
+            expected |= {("sensor", f"{coordinator.unique_id}_{key}") for key in LIGHTNING_SENSORS}
+        else:
+            expected |= {(domain, coordinator.unique_id) for domain in ENTITY_DOMAINS[type(coordinator)]}
     registry = er.async_get(hass)
     for registered in er.async_entries_for_config_entry(registry, entry.entry_id):
         if registered.config_subentry_id in entry.subentries and (registered.domain, registered.unique_id) not in expected:

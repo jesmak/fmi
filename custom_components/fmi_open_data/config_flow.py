@@ -23,6 +23,7 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     LocationSelector,
     LocationSelectorConfig,
@@ -44,6 +45,11 @@ from .const import (
     CONF_HOURS_AHEAD,
     CONF_LABEL,
     CONF_LANG,
+    CONF_LIGHTNING,
+    CONF_LIGHTNING_ENABLED,
+    CONF_LIGHTNING_RADIUS,
+    CONF_LIGHTNING_STRIKES,
+    CONF_LIGHTNING_WINDOW,
     CONF_LOCATION,
     CONF_MEASUREMENTS,
     CONF_NEGATIVE_AS_ZERO,
@@ -57,11 +63,15 @@ from .const import (
     CONF_WARNING_TYPES,
     CONF_WEATHER,
     DEFAULT_HOURS_AHEAD,
+    DEFAULT_LIGHTNING_RADIUS,
+    DEFAULT_LIGHTNING_WINDOW,
     DEFAULT_NO_DATA_ISSUE,
     DEFAULT_NO_DATA_ISSUE_HOURS,
     DEFAULT_WARNINGS_RADIUS,
     DOMAIN,
     LANGUAGES,
+    MAX_LIGHTNING_RADIUS,
+    MAX_LIGHTNING_WINDOW,
     SUBENTRY_PLACE,
     SUBENTRY_STATION,
     SUBENTRY_WARNING_MAP,
@@ -105,8 +115,32 @@ PLACE_SCHEMA = vol.Schema(
         vol.Required(CONF_LABEL): cv.string,
         vol.Required(CONF_WEATHER): cv.boolean,
         vol.Optional(CONF_WARNING_TYPES): WARNING_TYPES_SELECTOR,
+        vol.Required(CONF_LIGHTNING): section(
+            vol.Schema(
+                {
+                    vol.Required(CONF_LIGHTNING_ENABLED): cv.boolean,
+                    vol.Required(CONF_LIGHTNING_RADIUS): NumberSelector(
+                        NumberSelectorConfig(min=1, max=MAX_LIGHTNING_RADIUS, step=1, unit_of_measurement="km", mode=NumberSelectorMode.BOX)
+                    ),
+                    vol.Required(CONF_LIGHTNING_WINDOW): NumberSelector(
+                        NumberSelectorConfig(
+                            min=5, max=MAX_LIGHTNING_WINDOW, step=1, unit_of_measurement="min", mode=NumberSelectorMode.BOX
+                        )
+                    ),
+                    vol.Required(CONF_LIGHTNING_STRIKES): cv.boolean,
+                }
+            ),
+            {"collapsed": False},
+        ),
     }
 )
+# A place's lightning settings in the form while lightning is not followed there.
+LIGHTNING_FORM_DEFAULTS = {
+    CONF_LIGHTNING_ENABLED: False,
+    CONF_LIGHTNING_RADIUS: DEFAULT_LIGHTNING_RADIUS,
+    CONF_LIGHTNING_WINDOW: DEFAULT_LIGHTNING_WINDOW,
+    CONF_LIGHTNING_STRIKES: False,
+}
 
 WARNING_MAP_SCHEMA = vol.Schema(
     {
@@ -555,23 +589,36 @@ def warning_types_from_form(user_input: dict[str, Any]) -> list[str]:
 
 def place_from_form(user_input: dict[str, Any]) -> dict[str, Any]:
     location = user_input[CONF_LOCATION]
+    lightning = user_input.get(CONF_LIGHTNING) or {}
     return {
         CONF_LOCATION: {"latitude": location["latitude"], "longitude": location["longitude"], "radius": location.get("radius") or 0},
         CONF_LABEL: user_input[CONF_LABEL].strip(),
         CONF_WEATHER: user_input[CONF_WEATHER],
         CONF_WARNING_TYPES: warning_types_from_form(user_input),
+        CONF_LIGHTNING: {
+            CONF_LIGHTNING_RADIUS: int(lightning[CONF_LIGHTNING_RADIUS]),
+            CONF_LIGHTNING_WINDOW: int(lightning[CONF_LIGHTNING_WINDOW]),
+            CONF_LIGHTNING_STRIKES: lightning[CONF_LIGHTNING_STRIKES],
+        }
+        if lightning.get(CONF_LIGHTNING_ENABLED)
+        else None,
     }
 
 
 def subentry_for_form(data: dict[str, Any]) -> dict[str, Any]:
-    return {**data, CONF_WARNING_TYPES: [WARNING_TYPE_KEYS.get(warning_type, warning_type) for warning_type in data[CONF_WARNING_TYPES]]}
+    lightning = data.get(CONF_LIGHTNING)
+    return {
+        **data,
+        CONF_WARNING_TYPES: [WARNING_TYPE_KEYS.get(warning_type, warning_type) for warning_type in data[CONF_WARNING_TYPES]],
+        CONF_LIGHTNING: {**lightning, CONF_LIGHTNING_ENABLED: True} if lightning else LIGHTNING_FORM_DEFAULTS,
+    }
 
 
 class PlaceSubentryFlow(ConfigSubentryFlow):
-    """A place on a map with its weather forecast, the warnings followed there, or both."""
+    """A place on a map with its weather forecast, the warnings followed there, the lightning near it, or any of them."""
 
     async def _async_errors(self, data: dict[str, Any]) -> dict[str, str]:
-        if not data[CONF_WEATHER] and not data[CONF_WARNING_TYPES]:
+        if not data[CONF_WEATHER] and not data[CONF_WARNING_TYPES] and not data[CONF_LIGHTNING]:
             return {"base": "nothing_followed"}
         if data[CONF_WEATHER]:
             # The forecast is tried, so that a place FMI has nothing for is caught here.
@@ -606,6 +653,7 @@ class PlaceSubentryFlow(ConfigSubentryFlow):
             CONF_LABEL: self.hass.config.location_name,
             CONF_WEATHER: True,
             CONF_WARNING_TYPES: list(WARNING_TYPE_KEYS.values()),
+            CONF_LIGHTNING: {**LIGHTNING_FORM_DEFAULTS, CONF_LIGHTNING_ENABLED: True},
         }
         return self.async_show_form(step_id="user", data_schema=self.add_suggested_values_to_schema(PLACE_SCHEMA, values), errors=errors)
 

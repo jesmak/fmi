@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 
 from . import FMIConfigEntry
 from .const import CONF_TARGET, CONF_TARGET_TYPE
+from .lightning import FMILightningCoordinator
 from .query_coordinator import FMIQueryCoordinator, measurement_key
 from .warning_coordinator import FMIWarningsCoordinator
 from .warning_map import FMIWarningMapCoordinator
@@ -56,11 +57,12 @@ KINDS = {
     FMIWarningsCoordinator: "warnings",
     FMIWarningMapCoordinator: "warning_map",
     FMIWeatherCoordinator: "weather",
+    FMILightningCoordinator: "lightning",
 }
 
 
 def _coordinator(
-    coordinator: FMIQueryCoordinator | FMIWarningsCoordinator | FMIWarningMapCoordinator | FMIWeatherCoordinator,
+    coordinator: FMIQueryCoordinator | FMIWarningsCoordinator | FMIWarningMapCoordinator | FMIWeatherCoordinator | FMILightningCoordinator,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "kind": KINDS[type(coordinator)],
@@ -91,6 +93,9 @@ def _coordinator(
                 for warning in data.warnings.values()
             ],
         }
+    elif isinstance(coordinator, FMILightningCoordinator):
+        # The strikes' distances and bearings would tell where the place is.
+        result["data"] = {"strikes": len(data.strikes), "latest": data.latest.isoformat() if data.latest else None}
     elif isinstance(coordinator, FMIWarningMapCoordinator):
         result["data"] = {"updated": data.updated.isoformat(), "areas": len(data.features)}
     else:

@@ -81,7 +81,7 @@ def _coords(element: ElementTree.Element | None) -> tuple[float | None, float | 
     return (float(parts[0]), float(parts[1])) if len(parts) > 1 else (None, None)
 
 
-def _coverage_rows(root: ElementTree.Element) -> list[dict[str, Any]]:
+def _coverage_rows(root: ElementTree.Element, with_position: bool = False) -> list[dict[str, Any]]:
     fields = [field.attrib["name"] for field in root.iter("{http://www.opengis.net/swe/2.0}field")]
     positions = _text(root, ".//gmlcov:positions").split() if fields else []
     values = _text(root, ".//gml:doubleOrNilReasonTupleList").split() if fields else []
@@ -92,6 +92,9 @@ def _coverage_rows(root: ElementTree.Element) -> list[dict[str, Any]]:
     rows = []
     for index in range(len(positions) // 3):
         row: dict[str, Any] = {"time": datetime.fromtimestamp(int(positions[index * 3 + 2]), UTC)}
+        if with_position:
+            row["latitude"] = float(positions[index * 3])
+            row["longitude"] = float(positions[index * 3 + 1])
         for offset, name in enumerate(fields):
             value = values[index * len(fields) + offset]
             try:
@@ -263,6 +266,11 @@ class FMISession:
         Each row has "time" and the parameters by name, with FMI's NaN as None.
         """
         return _coverage_rows(self._xml(feature_url(lang, params)))
+
+    def get_positioned_coverage(self, lang: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        """Return a multipointcoverage query's values as get_coverage does, each row with its latitude and longitude,
+        for a query whose every row is a place of its own, such as lightning strikes."""
+        return _coverage_rows(self._xml(feature_url(lang, params)), with_position=True)
 
     def get_observations(self, lang: str, params: dict[str, Any]) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         """Return one station's observations as get_coverage does, with the station's name and coordinates.

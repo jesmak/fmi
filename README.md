@@ -1,7 +1,7 @@
 # FMI Open Data for Home Assistant
 
 A Home Assistant integration for the Finnish Meteorological Institute's open data. Observations and forecasts from
-FMI's stations, a weather forecast for any place, and FMI's weather warnings.
+FMI's stations, a weather forecast for any place, FMI's weather warnings and the lightning near a place.
 
 [![GitHub Release][releases-shield]][releases] [![GitHub Release Date][release-date-shield]][releases] [![Downloads][downloads-shield]][releases] [![Marketplace][marketplace-shield]][marketplace] [![License][license-shield]](LICENSE)
 
@@ -20,7 +20,8 @@ gives you the rest as well.
 You add **stations** and **places** to it. A station is one of FMI's stations, with the measurements you want from
 it, each a sensor. You start from what you want to measure, such as precipitation, and the integration offers the
 stations that measure it, nearest first. A place is a point on a map with FMI's weather forecast for it, the weather
-warnings in force there, or both. Each station and place is a device in Home Assistant, so it can be put in an area.
+warnings in force there, the lightning strikes around it, or any of them. Each station and place is a device in Home
+Assistant, so it can be put in an area.
 
 For a one-off chart or a script, an action reads any station's observations over a time range without a sensor.
 
@@ -145,11 +146,23 @@ Choose **Add place** on the integration page.
 | Weather forecast | bool     | A weather entity with FMI's forecast for the place      | `true`                         |
 | Warning types    | list     | The warnings to follow. Empty follows none              | All                            |
 
-A place follows the forecast, the warnings or both. A warning is included when one of its areas covers the place or
-comes within the radius. The areas are municipalities for warnings on land and sea areas for warnings at sea, and a
-sea area includes its islands. On the shore, a radius of a kilometre or two brings in the nearby sea area.
+Under **Lightning**:
 
-**Reconfigure** on a place changes any of these. Switching the forecast or the warnings off removes their entities.
+| Name                         | Type   | Description                                                                         | Default |
+| ---------------------------- | ------ | ----------------------------------------------------------------------------------- | ------- |
+| Follow lightning             | bool   | [Lightning sensors](#lightning) for the place                                       | `true`  |
+| Radius                       | number | How far from the place strikes are counted, 1 to 300 km                             | 50 km   |
+| Time window                  | number | How far back strikes are counted and shown, 5 to 360 minutes                        | 60 min  |
+| A map entity for each strike | bool   | A [geo_location entity](#lightning-strikes-on-a-map) for each of the newest strikes | `false` |
+
+A place follows any of the forecast, the warnings and lightning. A warning is included when one of its areas covers
+the place or comes within the radius on the map. The areas are municipalities for warnings on land and sea areas for
+warnings at sea, and a sea area includes its islands. On the shore, a radius of a kilometre or two brings in the nearby
+sea area. Lightning has a radius of its own, as a warning's radius of a kilometre or two would catch next to no
+strikes.
+
+**Reconfigure** on a place changes any of these. Switching the forecast, the warnings or lightning off removes their
+entities. Switching off only the map entities for strikes keeps the lightning sensors.
 
 ### Adding a warning map
 
@@ -214,6 +227,41 @@ A day or a half takes its condition and wind from one hour, 14:00 for a day and 
 Its temperature is the highest and lowest, its precipitation the sum and its precipitation probability and gust the
 highest. The forecast is FMI's edited one, the same that FMI's own site shows, read every 30 minutes. When FMI cannot
 be reached, the last forecast is kept for three hours.
+
+## Lightning
+
+A place that follows lightning has three sensors, from the strikes FMI's lightning location network has seen within
+the place's radius over its time window. FMI gives the network's area as 49.7 to 73.1 °N and 2.3 to
+35.7 °E.
+
+| Sensor            | State                                                                                       | Attributes                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Nearest lightning | The distance to the nearest strike, in km. Unknown when there is none                       | `time`, `bearing` (degrees from north), `peak_current` (kA), `cloud` |
+| Lightning strikes | The number of strikes                                                                       | `ground_strikes`, `cloud_strikes`, `radius_km`, `window_minutes`     |
+| Latest lightning  | When the newest strike was. It stays after the strike leaves the window, and over a restart |                                                                      |
+
+The strikes are read every minute, the whole window each time, as strikes reach FMI minutes after they happen and a
+late one is picked up by the next read. When FMI cannot be reached, the last strikes are kept for ten minutes before
+the sensors become unavailable.
+
+### Lightning strikes on a map
+
+With **A map entity for each strike** on, each of the 100 newest strikes within the radius and the window is a
+`geo_location` entity. Its state is the distance from the place, its source is `fmi_open_data`, and its attributes are
+the strike's time as `publication_date`, `peak_current` (kA), `cloud` (a cloud strike rather than a ground one),
+`multiplicity` (the number of strokes) and `error_km` (the longer axis of the location's error ellipse). The entities
+come and go with the strikes and are not kept in the entity registry, so a storm leaves nothing behind. When the
+sensors become unavailable, the strikes go from the map too.
+
+Home Assistant's map card shows them with its `geo_location_sources` option:
+
+```yaml
+type: map
+entities:
+  - zone.home
+geo_location_sources:
+  - fmi_open_data
+```
 
 ## Warnings
 
@@ -562,6 +610,7 @@ entity credits FMI in its attribution.
 
 - **Measurements** are read from FMI's WFS service every five minutes each, STUK's air radioactivity once an hour.
 - **The weather forecast** is FMI's edited point forecast, read every 30 minutes a place.
+- **Lightning** is FMI's lightning observations over a box around the place's radius, read every minute a place.
 - **The warnings** are FMI's [CAP warning feed](https://alerts.fmi.fi/cap/feed/atom_fi-FI.xml), asked for every ten
   minutes, downloaded only when it has changed, and shared by every place and warning map. When the feed can't be
   read, a place's last warnings are kept for up to an hour before its entities become unavailable. A warning map
