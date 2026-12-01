@@ -1535,11 +1535,12 @@ var FmiWarningsCard = class extends i4 {
     }
     const title = this.config.title;
     const held = !!this.heightStyle();
-    const classes = [held ? "held" : "", this.sliding ? "sliding" : "", title ? "titled" : ""].filter(Boolean).join(" ");
+    const calm = Boolean(title) && this.calm();
+    const classes = [held ? "held" : "", this.sliding ? "sliding" : "", title ? "titled" : "", calm ? "calm" : ""].filter(Boolean).join(" ");
     return b2`
             <ha-card class=${classes} style=${this.cardStyle()}>
-                ${title ? b2`<h1 class="card-title spare" title=${title}>${title}</h1>` : A}
-                ${this.content(this.config.entity, title ? "" : "spare-top", held)} ${held ? this.overlay() : A}
+                ${title ? b2`<h1 class="card-title ${calm ? "" : "spare"}" title=${title}>${title}</h1>` : A}
+                ${this.content(this.config.entity, calm ? "spare" : title ? "" : "spare-top", held)} ${held ? this.overlay() : A}
             </ha-card>
         `;
   }
@@ -1553,6 +1554,11 @@ var FmiWarningsCard = class extends i4 {
       this.focusOverlay = false;
       this.renderRoot.querySelector(".overlay .close")?.focus();
     }
+  }
+  /** Whether the sensor has no warning in force to show. */
+  calm() {
+    const entity = this.config ? this.hass?.states[this.config.entity] : void 0;
+    return Boolean(entity) && entity.state !== "unavailable" && entity.state !== "unknown" && isWarningsSensor(entity) && !this.list.shown.length;
   }
   /**
    * `spare` is the class that takes the room a whole row leaves over, on the content when the card has no title. Held to
@@ -1790,7 +1796,8 @@ var FmiWarningsCard = class extends i4 {
   /**
    * In a sections view whose rows are left automatic, the card takes the whole rows its content needs, or the half rows
    * with `row_step: half`, so the cards under it stay on the rows, up to the limit of a card that grows up to one. The
-   * room left over goes under the title, or without one its upper half goes above the content, which is centred. A row
+   * room left over goes under the title (under the line saying there are no warnings when there are none), or without
+   * one its upper half goes above the content, which is centred. A row
    * sliding open or shut counts as it will be when the slide ends. A card held to a height that leaves less than a row
    * over its content spreads that room the same way.
    */
@@ -1836,7 +1843,7 @@ var FmiWarningsCard = class extends i4 {
   }
   /**
    * The card's inline style: the height it is held to, or the rows it fills up to any limit, with their spare room, all
-   * of it under the title, or without one the upper half above the content.
+   * of it under the title or the no-warnings line, or without a title the upper half above the content.
    */
   cardStyle() {
     const style = filledStyle(this.config ?? {}, this.layout, this.minimumHeight(), this.filled);
@@ -2224,6 +2231,10 @@ var FmiWarningsCard = class extends i4 {
                     top: calc(43px + var(--spare, 0px));
                     padding-top: 0;
                     box-shadow: inset 0 1px var(--divider-color);
+                }
+
+                ha-card.titled.calm .overlay {
+                    top: 43px;
                 }
 
                 @keyframes overlay-in {
