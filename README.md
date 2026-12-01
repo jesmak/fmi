@@ -451,7 +451,8 @@ version. They can be left out with `show_past: false`.
 
 The card fills a section by default and can be made as narrow as three quarters of one. On automatic rows in a sections
 view, it ends on whole rows, or on half rows with `row_step: half`. Any room left over goes under the title, or above the
-warnings without one. With `max_height`, it grows the same way up to that height rounded down to its rows, so it stays
+warnings without one. With no warnings in force, the line saying so stays right under the title and the room goes
+under it. With `max_height`, it grows the same way up to that height rounded down to its rows, so it stays
 on the rows when it reaches it too. On a card narrower than 434 px the timeline's bars show their icons only. A row's time moves under
 its name whenever the two don't fit side by side, and a name too long for its line is cut short until the row is opened:
 

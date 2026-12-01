@@ -107,7 +107,7 @@ describe("filling the rows of a sections view", () => {
     // Without a title the content is centred, so only the upper half of the room, 17 of 34 px, goes above it.
     it.each<[string, Record<string, unknown>, Warning[], string, string, number]>([
         ["under the title", { title: "Varoitukset" }, [WIND], ".card-title", "padding-bottom", 34],
-        ["under the title with no warnings", { title: "Varoitukset" }, [], ".card-title", "padding-bottom", 34],
+        ["under the line saying there are none, right under the title", { title: "Varoitukset" }, [], ".empty", "padding-bottom", 34],
         ["half of it above the timeline and the rows without a title", {}, [WIND], ".body", "padding-top", 17],
         ["half of it above the line saying there are none without a title", {}, [], ".empty", "padding-top", 17],
     ])("puts the spare room %s, and doesn't count it again once drawn", async (_name, config, warnings, holder, side, drawn) => {
