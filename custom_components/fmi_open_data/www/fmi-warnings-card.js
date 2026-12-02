@@ -1967,9 +1967,16 @@ var FmiWarningsCard = class extends i4 {
                     text-overflow: ellipsis;
                 }
 
+                /* The icon's circle is drawn 2px inside its box, so the box moves left to line the circle up with the title. */
                 .empty ha-icon {
                     flex: none;
+                    margin-inline: -2px 2px;
                     color: var(--success-color, #43a047);
+                }
+
+                /* The warnings that have ended keep apart from the line, even with no room left over. */
+                .empty + .body {
+                    margin-top: 8px;
                 }
 
                 /* The label at now and the days make one step, each lane another. */
