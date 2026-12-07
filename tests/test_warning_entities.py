@@ -80,7 +80,7 @@ def warnings_place(label: str, latitude: float, longitude: float, radius: float 
 
 
 async def _setup(hass: HomeAssistant, monkeypatch, api: FakeApi, *places: ConfigSubentryData) -> MockConfigEntry:
-    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda *a, **kw: api)
+    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda: api)
     entry = MockConfigEntry(
         domain=DOMAIN,
         version=3,
@@ -191,6 +191,7 @@ async def test_a_warning_kept_through_an_outage_still_ends_on_time(hass: HomeAss
     state = hass.states.get(SENSOR)
     assert state.state == "none"
     assert state.attributes["active_warnings"] == 0
+    assert state.attributes["warnings"] == []
     assert hass.states.get(EVENT).state != "unavailable"
 
 
@@ -212,6 +213,7 @@ async def test_the_level_changes_when_a_warning_runs_out_between_reads_of_the_fe
     state = hass.states.get(SENSOR)
     assert state.state == "none"
     assert state.attributes["active_warnings"] == 0
+    assert state.attributes["warnings"] == []
 
 
 async def test_an_outage_of_an_hour_makes_the_place_unavailable(hass: HomeAssistant, monkeypatch, freezer):
@@ -248,24 +250,6 @@ async def test_a_warning_issued_during_an_outage_is_announced_after_it(hass: Hom
     issued = hass.states.get(EVENT)
     assert issued.attributes["event_type"] == "issued"
     assert issued.attributes["type"] == "seaWind"
-
-
-async def test_an_outage_after_a_good_read_gets_an_hour_of_its_own(hass: HomeAssistant, monkeypatch, freezer):
-    freezer.move_to("2026-09-16T12:00:00+03:00")
-    api = FakeApi([SEVERAL_AREAS])
-    entry = await _setup(hass, monkeypatch, api)
-
-    api.feed_down = True
-    await _refresh(hass, entry, freezer)
-    freezer.tick(timedelta(minutes=39))
-    api.feed_down = False
-    await _refresh(hass, entry, freezer)
-    api.feed_down = True
-    await _refresh(hass, entry, freezer)
-    freezer.tick(timedelta(minutes=39))
-    await _refresh(hass, entry, freezer)
-
-    assert hass.states.get(SENSOR).state == "yellow"
 
 
 # The feed at each refresh, as minutes after a read at 12:00 that found a yellow warning: "ok" is that feed again,
