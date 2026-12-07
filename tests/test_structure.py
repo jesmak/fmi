@@ -63,9 +63,9 @@ def weather_place(label: str) -> ConfigSubentryData:
 async def _setup(hass: HomeAssistant, monkeypatch, entities: dict[str, list[tuple[str, str]]], *subentries, metadata=FakeMetadata):
     """Set up an entry of 3.x whose subentries had the given entities, by subentry title: (platform, entity id)."""
     monkeypatch.setattr("custom_components.fmi_open_data.structure.FMISession", metadata)
-    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda *a, **kw: FakeApi(timedelta(minutes=10)))
-    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda *a, **kw: FakeFeed([SEVERAL_AREAS]))
-    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda *a, **kw: FakeSession())
+    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda: FakeApi(timedelta(minutes=10)))
+    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda: FakeFeed([SEVERAL_AREAS]))
+    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda: FakeSession())
     entry = MockConfigEntry(domain=DOMAIN, version=3, data={CONF_LANG: "eng"}, subentries_data=list(subentries))
     entry.add_to_hass(hass)
     registry = er.async_get(hass)

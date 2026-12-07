@@ -55,8 +55,8 @@ OTHER_FMI = {"name": "Kotona", "latitude": 60.1, "longitude": 24.9}
 
 @pytest.fixture(autouse=True)
 def fake_apis(monkeypatch):
-    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda *a, **kw: QueryApi(age=timedelta(hours=1)))
-    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda *a, **kw: WarningsApi([SEVERAL_AREAS]))
+    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda: QueryApi(age=timedelta(hours=1)))
+    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda: WarningsApi([SEVERAL_AREAS]))
 
 
 def _register(

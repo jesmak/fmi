@@ -98,7 +98,7 @@ class UnitApi(FakeApi):
         super().__init__(age=timedelta(minutes=5))
         self.unit = unit
 
-    def get_unit(self, *args):
+    def get_unit(self, *_):
         return self.unit
 
 
@@ -130,7 +130,8 @@ async def _setup_pm25(hass: HomeAssistant, monkeypatch):
     await async_wait_recording_done(hass)
 
 
-async def test_statistics_in_fmis_spelling_get_home_assistants(recorder_mock, hass: HomeAssistant, monkeypatch):
+@pytest.mark.usefixtures("recorder_mock")
+async def test_statistics_in_fmis_spelling_get_home_assistants(hass: HomeAssistant, monkeypatch):
     _old_statistics(hass, "ug/m3")
     await async_wait_recording_done(hass)
 
@@ -148,7 +149,8 @@ async def test_statistics_in_fmis_spelling_get_home_assistants(recorder_mock, ha
     assert PM25 not in issues
 
 
-async def test_an_index_loses_its_unit(recorder_mock, hass: HomeAssistant, monkeypatch):
+@pytest.mark.usefixtures("recorder_mock")
+async def test_an_index_loses_its_unit(hass: HomeAssistant, monkeypatch):
     aqi = "sensor.helsinki_kaisaniemi_air_quality_index"
     _old_statistics(hass, "index", aqi)
     await async_wait_recording_done(hass)
@@ -160,7 +162,8 @@ async def test_an_index_loses_its_unit(recorder_mock, hass: HomeAssistant, monke
     assert await _statistics_unit(hass, aqi) is None
 
 
-async def test_statistics_in_another_unit_are_left_alone(recorder_mock, hass: HomeAssistant, monkeypatch):
+@pytest.mark.usefixtures("recorder_mock")
+async def test_statistics_in_another_unit_are_left_alone(hass: HomeAssistant, monkeypatch):
     """Only FMI's own spelling is relabelled. Statistics in any other unit are the user's to sort out."""
     _old_statistics(hass, "mg/m³")
     await async_wait_recording_done(hass)
@@ -170,7 +173,8 @@ async def test_statistics_in_another_unit_are_left_alone(recorder_mock, hass: Ho
     assert await _statistics_unit(hass) == "mg/m³"
 
 
-async def test_a_sensor_without_statistics_gets_none(recorder_mock, hass: HomeAssistant, monkeypatch):
+@pytest.mark.usefixtures("recorder_mock")
+async def test_a_sensor_without_statistics_gets_none(hass: HomeAssistant, monkeypatch):
     await _setup_pm25(hass, monkeypatch)
 
     state = hass.states.get(PM25)
@@ -179,7 +183,8 @@ async def test_a_sensor_without_statistics_gets_none(recorder_mock, hass: HomeAs
     assert PM25 not in metadata
 
 
-async def test_the_unit_known_only_later_is_relabelled_then(recorder_mock, hass: HomeAssistant, monkeypatch):
+@pytest.mark.usefixtures("recorder_mock")
+async def test_the_unit_known_only_later_is_relabelled_then(hass: HomeAssistant, monkeypatch):
     """FMI down at startup: the sensor has no unit until its first answer, and the statistics wait for it, once."""
     _old_statistics(hass, "ug/m3")
     await async_wait_recording_done(hass)
@@ -207,5 +212,5 @@ async def test_the_unit_known_only_later_is_relabelled_then(recorder_mock, hass:
     assert await _statistics_unit(hass) == "ug/m3"
 
 
-def _down(*args, **kwargs):
+def _down(*_, **__):
     raise FMIException("FMI is down")

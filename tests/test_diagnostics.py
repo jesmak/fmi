@@ -31,11 +31,9 @@ MEASUREMENT = {"query_id": "fmi::observations::weather::simple", "parameter": "t
 async def test_the_diagnostics_keep_stations_and_leave_places_out(hass: HomeAssistant, monkeypatch, freezer):
     freezer.move_to(NOW)
     await hass.config.async_set_time_zone("Europe/Helsinki")
-    monkeypatch.setattr(
-        "custom_components.fmi_open_data.query_coordinator.FMISession", lambda *a, **kw: PlaceNameInErrors(timedelta(minutes=10))
-    )
-    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda *a, **kw: FakeFeed([SEVERAL_AREAS]))
-    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda *a, **kw: FakeSession())
+    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda: PlaceNameInErrors(timedelta(minutes=10)))
+    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda: FakeFeed([SEVERAL_AREAS]))
+    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda: FakeSession())
     entry = MockConfigEntry(
         domain=DOMAIN,
         version=3,

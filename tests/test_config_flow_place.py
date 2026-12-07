@@ -41,8 +41,8 @@ FORM = {
 async def entry(hass: HomeAssistant, monkeypatch, freezer) -> MockConfigEntry:
     freezer.move_to(NOW)
     await hass.config.async_set_time_zone("Europe/Helsinki")
-    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda *a, **kw: FakeFeed([SEVERAL_AREAS]))
-    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda *a, **kw: FakeSession())
+    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda: FakeFeed([SEVERAL_AREAS]))
+    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda: FakeSession())
     entry = MockConfigEntry(domain=DOMAIN, version=3, data={CONF_LANG: "fin", CONF_STRUCTURE: STRUCTURE_VERSION})
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
@@ -94,7 +94,7 @@ async def test_a_place_follows_something(hass: HomeAssistant, entry: MockConfigE
 
 
 async def test_warnings_alone_need_no_forecast(hass: HomeAssistant, entry: MockConfigEntry, monkeypatch):
-    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda *a, **kw: FakeSession(no_data=True))
+    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda: FakeSession(no_data=True))
     result = await _add(hass, entry, {**FORM, CONF_LOCATION: HANKO, CONF_WEATHER: False})
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -105,7 +105,7 @@ async def test_warnings_alone_need_no_forecast(hass: HomeAssistant, entry: MockC
     ("session", "error"), [(FakeSession(no_data=True), "no_forecast"), (FakeSession(failing=True), "connection_problem")]
 )
 async def test_a_place_without_a_forecast_is_not_added(hass: HomeAssistant, entry: MockConfigEntry, monkeypatch, session, error):
-    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda *a, **kw: session)
+    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda: session)
     result = await _add(hass, entry, FORM)
 
     assert result["errors"] == {"base": error}
