@@ -1,16 +1,14 @@
 /**
- * The card's visual editor: the warnings sensor, the title, the timeline, the warnings that have ended, the height's
- * rounding and how a scrolling list shows there is more. The height mode is set in YAML only.
+ * The card's visual editor: the warnings sensor, the title, the timeline, the warnings that have ended and the list's
+ * greatest height. `rows`, `height` and `hide_scrollbar` are set in YAML only.
  */
 import { LitElement, html, nothing } from "lit";
 import type { TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 
-import { DEFAULT_SCROLL_INDICATOR } from "./const";
-import { scrollIndicatorData, scrollIndicatorSchema, tidyScrollIndicator } from "./fade";
 import type { HomeAssistant } from "./hass";
+import { DEFAULT_LIST_ROWS, heightStyle } from "./list-size";
 import { browserLanguage, translate } from "./localize/localize";
-import { rowStepData, rowStepSchema, tidyRowStep } from "./rows";
 import type { FmiWarningsCardConfig } from "./types";
 import { warningsSensors } from "./warnings";
 
@@ -21,16 +19,17 @@ interface SchemaEntry {
 const DEFAULTS: Record<string, unknown> = {
     show_timeline: true,
     show_past: true,
+    list_rows: DEFAULT_LIST_ROWS,
 };
 
-function schema(hass: HomeAssistant, config: FmiWarningsCardConfig, text: (key: string) => string) {
+function schema(hass: HomeAssistant, config: FmiWarningsCardConfig) {
     return [
         { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
         { name: "title", selector: { text: {} } },
         { name: "show_timeline", selector: { boolean: {} } },
         { name: "show_past", selector: { boolean: {} } },
-        ...rowStepSchema(config, text),
-        ...scrollIndicatorSchema(text),
+        // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
+        ...(heightStyle(config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]),
     ];
 }
 
@@ -49,8 +48,8 @@ export class FmiWarningsCardEditor extends LitElement {
         return html`
             <ha-form
                 .hass=${this.hass}
-                .data=${{ ...DEFAULTS, ...scrollIndicatorData(rowStepData(this.config), DEFAULT_SCROLL_INDICATOR) }}
-                .schema=${schema(this.hass, this.config, (key) => this.text(key))}
+                .data=${{ ...DEFAULTS, ...this.config }}
+                .schema=${schema(this.hass, this.config)}
                 .computeLabel=${(entry: SchemaEntry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry: SchemaEntry) => this.helper(entry.name)}
                 @value-changed=${this.valueChanged}
@@ -59,8 +58,8 @@ export class FmiWarningsCardEditor extends LitElement {
     }
 
     private valueChanged(event: CustomEvent<{ value: FmiWarningsCardConfig }>): void {
-        const config: FmiWarningsCardConfig = tidyScrollIndicator(tidyRowStep(event.detail.value), DEFAULT_SCROLL_INDICATOR);
-        if (!config.title) {
+        const config: FmiWarningsCardConfig = { ...event.detail.value };
+        if (!config.title?.trim()) {
             delete config.title;
         }
         // The defaults are shown in the form but left out of the configuration.

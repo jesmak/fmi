@@ -1170,7 +1170,7 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Traffic weather warning: Heavy rain and standing water make driving conditions poor."
+                                    "Heavy rain and standing water make driving conditions poor."
                                 ],
                                 "level": "yellow",
                                 "level_rank": 1,
@@ -1650,8 +1650,8 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Wind warning for sea areas: Storm warning: south-westerly wind 25 m/s.",
-                                    "Wave height warning: Significant wave height up to 5 metres."
+                                    "Storm warning: south-westerly wind 25 m/s.",
+                                    "Significant wave height up to 5 metres."
                                 ],
                                 "level": "orange",
                                 "level_rank": 2,
@@ -2050,7 +2050,7 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Wind warning for sea areas: Gale warning: south-westerly wind 18 m/s."
+                                    "Gale warning: south-westerly wind 18 m/s."
                                 ],
                                 "level": "yellow",
                                 "level_rank": 1,
@@ -2765,7 +2765,7 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Wind warning for land areas: South-westerly gusts of up to 20 m/s."
+                                    "South-westerly gusts of up to 20 m/s."
                                 ],
                                 "level": "yellow",
                                 "level_rank": 1,
@@ -3488,8 +3488,8 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Wind warning for land areas: South-westerly gusts of up to 20 m/s.",
-                                    "Traffic weather warning: Heavy rain and standing water make driving conditions poor."
+                                    "South-westerly gusts of up to 20 m/s.",
+                                    "Heavy rain and standing water make driving conditions poor."
                                 ],
                                 "level": "yellow",
                                 "level_rank": 1,
@@ -4252,7 +4252,7 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Wind warning for land areas: South-westerly gusts of up to 20 m/s."
+                                    "South-westerly gusts of up to 20 m/s."
                                 ],
                                 "level": "yellow",
                                 "level_rank": 1,
@@ -4863,7 +4863,7 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Traffic weather warning: Heavy rain and standing water make driving conditions poor."
+                                    "Heavy rain and standing water make driving conditions poor."
                                 ],
                                 "level": "yellow",
                                 "level_rank": 1,
@@ -5319,7 +5319,7 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Wind warning for sea areas: Gale warning: south-westerly wind 18 m/s."
+                                    "Gale warning: south-westerly wind 18 m/s."
                                 ],
                                 "level": "yellow",
                                 "level_rank": 1,
@@ -5670,7 +5670,7 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Wind warning for land areas: South-westerly gusts of up to 20 m/s."
+                                    "South-westerly gusts of up to 20 m/s."
                                 ],
                                 "level": "yellow",
                                 "level_rank": 1,
@@ -6109,7 +6109,7 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Wind warning for land areas: South-westerly gusts of up to 20 m/s."
+                                    "South-westerly gusts of up to 20 m/s."
                                 ],
                                 "level": "yellow",
                                 "level_rank": 1,
@@ -6520,7 +6520,7 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Wind warning for sea areas: Gale warning: south-westerly wind 18 m/s."
+                                    "Gale warning: south-westerly wind 18 m/s."
                                 ],
                                 "level": "yellow",
                                 "level_rank": 1,
@@ -7015,9 +7015,9 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Traffic weather warning: Driving conditions are poor because of heavy rain and strong wind.",
-                                    "Wind warning for land areas: South-westerly gusts of 20–25 m/s.",
-                                    "Pedestrian weather warning: Wet leaves make pavements very slippery in places."
+                                    "Driving conditions are poor because of heavy rain and strong wind.",
+                                    "South-westerly gusts of 20–25 m/s.",
+                                    "Wet leaves make pavements very slippery in places."
                                 ],
                                 "level": "orange",
                                 "level_rank": 2,
@@ -7472,7 +7472,7 @@
                                     }
                                 ],
                                 "notices": [
-                                    "Wind warning for land areas: South-westerly gusts of 20–25 m/s."
+                                    "South-westerly gusts of 20–25 m/s."
                                 ],
                                 "level": "orange",
                                 "level_rank": 2,
@@ -58861,13 +58861,13 @@
             }
         },
         {
-            "name": "warnings-max-height",
+            "name": "warnings-held",
             "width": 500,
             "card": {
                 "type": "custom:fmi-warnings-card",
                 "entity": "sensor.lahti_warning_level",
                 "title": "Weather warnings",
-                "max_height": 280
+                "rows": 3
             }
         },
         {

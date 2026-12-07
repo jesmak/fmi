@@ -1,8 +1,13 @@
+/**
+ * The card's size: following its content on a sections view's whole rows with its list up to `list_rows`, or held to
+ * rows or a height, and the options it had for its height before, which it refuses by name.
+ */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "../src/fmi-warnings-card";
 import type { FmiWarningsCard } from "../src/fmi-warnings-card";
 import type { HomeAssistant } from "../src/hass";
+import { browserLanguage, translate } from "../src/localize/localize";
 import type { Warning } from "../src/types";
 
 const ENTITY = "sensor.fmi_example_warning_level";
@@ -18,14 +23,14 @@ const WIND: Warning = {
 };
 const RAIN: Warning = { type: "rain", level: "yellow", event: "Rankkasadevaroitus", onset: null, expires: null };
 
-function hass(warnings: Warning[]): HomeAssistant {
+function hass(warnings: Warning[], state?: string): HomeAssistant {
     return {
         locale: { language: "fi", time_zone: "server" },
         config: { time_zone: "Europe/Helsinki" },
         states: {
             [ENTITY]: {
                 entity_id: ENTITY,
-                state: warnings.length ? "orange" : "none",
+                state: state ?? (warnings.length ? "orange" : "none"),
                 last_changed: "",
                 attributes: { warning_types: ["wind", "rain"], active_warnings: warnings.length, warnings },
             },
@@ -33,10 +38,10 @@ function hass(warnings: Warning[]): HomeAssistant {
     } as HomeAssistant;
 }
 
-async function card(config: Record<string, unknown> = {}, layout?: string, warnings: Warning[] = [WIND, RAIN]): Promise<FmiWarningsCard> {
+async function card(config: Record<string, unknown> = {}, layout?: string, state = hass([WIND, RAIN])): Promise<FmiWarningsCard> {
     const element = document.createElement("fmi-warnings-card") as FmiWarningsCard;
     element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY, ...config } as never);
-    element.hass = hass(warnings);
+    element.hass = state;
     element.layout = layout;
     document.body.append(element);
     await element.updateComplete;
@@ -47,161 +52,186 @@ function one(element: Element, selector: string): HTMLElement {
     return element.shadowRoot!.querySelector<HTMLElement>(selector)!;
 }
 
-// happy-dom lays nothing out, so each part is given the box it would have, measured from the card's top, drawn at `scale`.
-function box(target: Element, top: number, bottom: number, scale = 1): void {
-    target.getBoundingClientRect = () =>
-        ({ top: top * scale, bottom: bottom * scale, height: (bottom - top) * scale, width: 300 * scale }) as DOMRect;
+// happy-dom lays nothing out, so each part is given the box it would have, measured from the card's top.
+function box(target: Element, top: number, height: number): void {
+    target.getBoundingClientRect = () => ({ top, bottom: top + height, height, width: 300 }) as DOMRect;
 }
 
-const PARTS = ":scope > .card-title, :scope > .message, :scope > .empty, :scope > .body > .timeline, :scope > .body > .rows > .row";
-
-/** Gives the card a width and its last part a box ending at `end`, drawn at `scale`. */
-function laidOut(element: FmiWarningsCard, end: number, scale = 1): void {
+/**
+ * Fills the card's rows with its list starting `top` px from the card's top and its content `content` px tall, of which
+ * the list shows `shown` px, and 16 px of padding and 1 px of border under it. Without a list, its last part ends at `top`.
+ */
+function fill(element: FmiWarningsCard, top: number, content: number, shown = content): void {
     const haCard = one(element, "ha-card");
-    Object.defineProperty(haCard, "clientWidth", { value: 300, configurable: true });
-    box(haCard, 0, 56, scale);
-    const parts = haCard.querySelectorAll(PARTS);
-    box(parts[parts.length - 1], end - 32, end, scale);
-}
-
-function style(element: FmiWarningsCard): string {
-    return one(element, "ha-card").getAttribute("style") ?? "";
-}
-
-/** Lays the card out with its last part ending at `end`, drawn at `scale`, fills its rows and returns its style. */
-async function filled(element: FmiWarningsCard, end: number, scale = 1): Promise<string> {
-    laidOut(element, end, scale);
-    const haCard = one(element, "ha-card");
-    // The width it is laid out at, which a scale doesn't change.
+    box(haCard, 0, 400);
+    const body = haCard.querySelector<HTMLElement>(":scope > .body");
+    if (body) {
+        box(body, top, shown);
+        Object.defineProperty(body, "scrollHeight", { value: content, configurable: true });
+        Object.defineProperty(body, "clientHeight", { value: shown, configurable: true });
+    } else {
+        box(haCard.lastElementChild!, top - 32, 32);
+    }
     const computed = window.getComputedStyle;
     vi.spyOn(window, "getComputedStyle").mockImplementation((target, pseudo) =>
-        target === haCard ? ({ ...computed(target, pseudo), width: "300px" } as CSSStyleDeclaration) : computed(target, pseudo),
+        target === haCard
+            ? ({ ...computed(target, pseudo), paddingBottom: "16px", borderBottomWidth: "1px" } as CSSStyleDeclaration)
+            : computed(target, pseudo),
     );
     (element as unknown as { fillRows(): void }).fillRows();
     vi.restoreAllMocks();
-    await element.updateComplete;
-    return style(element);
 }
 
 afterEach(() => {
     document.body.innerHTML = "";
 });
 
+describe("the card's size", () => {
+    it.each([
+        ["follows its content outside a sections view, its list four rows at most", undefined, {}, "--list: 256px", "follows"],
+        ["follows its content with the list's rows from its config", undefined, { list_rows: 2 }, "--list: 128px", "follows"],
+        ["is held to its own rows in pixels outside a sections view", undefined, { rows: 7 }, "height: 440px", "held"],
+        ["is held to its own height in pixels", undefined, { height: 300 }, "height: 300px", "held"],
+        ["follows its content in a sections view", "grid", {}, "--list: 256px", "follows"],
+        ["follows its content in a cell set to follow its card", "grid", { grid_options: { rows: "auto" } }, "--list: 256px", "follows"],
+        ["fills its cell on rows set in the layout tab", "grid", { grid_options: { rows: 5 } }, "height: 100%", "held"],
+        ["fills its cell on rows set in the layout tab's older form", "grid", { layout_options: { grid_rows: 5 } }, "height: 100%", "held"],
+    ])("%s", async (_name, layout, extra, style, mode) => {
+        const haCard = one(await card(extra, layout), "ha-card");
+        expect(haCard.getAttribute("style")).toBe(style);
+        expect(haCard.classList.contains(mode)).toBe(true);
+    });
+
+    it.each([
+        ["the default", {}, 3],
+        ["no timeline", { show_timeline: false }, 2],
+    ])("leaves its rows to its content in a sections view, held no lower than its least rows with %s", async (_name, extra, least) => {
+        expect((await card(extra)).getGridOptions()).toEqual({ columns: 12, min_columns: 9, min_rows: least });
+    });
+
+    it("asks for its own rows, or those of its height, in a sections view", async () => {
+        expect((await card({ rows: 7 })).getGridOptions()).toMatchObject({ rows: 7, min_rows: 3 });
+        expect((await card({ height: 300 })).getGridOptions()).toMatchObject({ rows: 5 });
+    });
+
+    it("counts its list full for a masonry view, or the height it is held to", async () => {
+        expect((await card({ list_rows: 1 })).getCardSize()).toBe(5);
+        expect((await card({ rows: 3 })).getCardSize()).toBe(4);
+    });
+
+    it("refuses the removed height options by name, and rows, a height or list rows below their least", () => {
+        const element = document.createElement("fmi-warnings-card") as FmiWarningsCard;
+        const config = (extra: Record<string, unknown>) => ({ type: "custom:fmi-warnings-card", entity: ENTITY, ...extra }) as never;
+        expect(() => element.setConfig(config({ height_mode: "max", max_height: 300 }))).toThrow(/in use, height_mode, max_height\./);
+        expect(() => element.setConfig(config({ row_step: "half" }))).toThrow(/in use, row_step\./);
+        expect(() => element.setConfig(config({ scroll_indicator: "fade" }))).toThrow(/in use, scroll_indicator\./);
+        const rows = translate(browserLanguage(), "common.invalid_rows").replace("{min}", "3");
+        for (const value of [2, 3.5, "4", 0]) {
+            expect(() => element.setConfig(config({ rows: value }))).toThrow(rows);
+        }
+        expect(() => element.setConfig(config({ rows: 3 }))).not.toThrow();
+        // Without a timeline the card can be held lower.
+        expect(() => element.setConfig(config({ rows: 2, show_timeline: false }))).not.toThrow();
+        expect(() => element.setConfig(config({ rows: null }))).not.toThrow();
+        expect(() => element.setConfig(config({ height: 183 }))).toThrow(
+            translate(browserLanguage(), "common.invalid_height").replace("{min}", "184"),
+        );
+        expect(() => element.setConfig(config({ height: 184 }))).not.toThrow();
+        for (const value of [0, 1.5, "2"]) {
+            expect(() => element.setConfig(config({ list_rows: value }))).toThrow(translate(browserLanguage(), "common.invalid_list_rows"));
+        }
+        expect(() => element.setConfig(config({ list_rows: 1 }))).not.toThrow();
+        expect(() => element.setConfig(config({ hide_scrollbar: "yes" }))).toThrow(
+            translate(browserLanguage(), "common.invalid_hide_scrollbar"),
+        );
+        expect(() => element.setConfig(config({ hide_scrollbar: true }))).not.toThrow();
+    });
+});
+
 describe("filling the rows of a sections view", () => {
-    // The content ends 11 px of padding under its last part: at 150 px with it ending at 139.
-    it.each([
-        ["whole rows", {}, "min-height: 184px; --spare: 17px"],
-        ["half rows", { row_step: "half" }, "min-height: 152px; --spare: 1px"],
-    ])("on automatic rows, ends on %s", async (_name, config, expected) => {
-        expect(await filled(await card(config, "grid"), 139)).toBe(expected);
-    });
-
-    // The content is 120.4 px, a fraction over two rows, and then 216 px drawn at 0.8, as a dialog opening draws the card.
-    it.each([
-        ["takes the next row for a content a fraction of a pixel over one", 109.4, 1, "min-height: 184px; --spare: 31px"],
-        ["measures a card drawn scaled, in the layout's pixels", 205, 0.8, "min-height: 248px; --spare: 16px"],
-    ])("%s", async (_name, end, scale, expected) => {
-        expect(await filled(await card({}, "grid"), end, scale)).toBe(expected);
-    });
-
-    // Without a title the content is centred, so only the upper half of the room, 17 of 34 px, goes above it.
-    it.each<[string, Record<string, unknown>, Warning[], string, string, number]>([
-        ["under the title", { title: "Varoitukset" }, [WIND], ".card-title", "padding-bottom", 34],
-        ["under the line saying there are none, right under the title", { title: "Varoitukset" }, [], ".empty", "padding-bottom", 34],
-        ["half of it above the timeline and the rows without a title", {}, [WIND], ".body", "padding-top", 17],
-        ["half of it above the line saying there are none without a title", {}, [], ".empty", "padding-top", 17],
-    ])("puts the spare room %s, and doesn't count it again once drawn", async (_name, config, warnings, holder, side, drawn) => {
-        const element = await card(config, "grid", warnings);
-        expect([...element.shadowRoot!.querySelectorAll(".spare, .spare-top")]).toEqual([one(element, holder)]);
-        expect(await filled(element, 139)).toBe(`min-height: 184px; --spare: ${drawn}px`);
-        one(element, holder).style.setProperty(side, `${drawn}px`);
-        expect(await filled(element, 139 + drawn)).toBe(`min-height: 184px; --spare: ${drawn}px`);
-    });
-
-    it("measures to its last part's end, never an element a theme adds after it", async () => {
+    it("ends on the whole row its content needs, the room left over at its end", async () => {
         const element = await card({}, "grid");
-        const added = document.createElement("div");
-        box(added, 0, 900);
-        one(element, "ha-card").append(added);
-        expect(await filled(element, 139)).toBe("min-height: 184px; --spare: 17px");
+        // 120 to the list, a list of 100 and 17 under it: 237 px, on four rows of 248.
+        fill(element, 120, 100);
+        expect(one(element, "ha-card").style.minHeight).toBe("248px");
+        expect(one(element, ".body").style.maxHeight).toBe("");
     });
 
-    // Each fold counts at its slide's end, whatever its drawn height: open at its details, shut at nothing. The content
-    // drawn ends at 150 px, so it comes to 150 plus each fold's end less its drawn height, less the spare room above the
-    // body as drawn, which moves with the slide. The first row's details are 80 px, the second's 50.
-    it.each<[string, [boolean, number], [boolean, number], number, string]>([
-        ["the first opening alone, 150 − 30 + 80 = 200", [true, 30], [false, 0], 0, "min-height: 248px; --spare: 24px"],
-        ["the first shutting alone, 150 − 30 = 120", [false, 30], [false, 0], 0, "min-height: 120px"],
-        ["the first opening as the second shuts, 150 − 30 + 80 − 30 = 170", [true, 30], [false, 30], 0, "min-height: 184px; --spare: 7px"],
-        [
-            "the first shutting as the second opens, 150 − 30 − 30 + 50 = 140",
-            [false, 30],
-            [true, 30],
-            0,
-            "min-height: 184px; --spare: 22px",
-        ],
-        ["both shutting at once, 150 − 30 − 30 = 90", [false, 30], [false, 30], 0, "min-height: 120px; --spare: 15px"],
-        ["the first open at rest and the second shut, 150", [true, 80], [false, 0], 0, "min-height: 184px; --spare: 17px"],
-        [
-            "the first opening as the spare room is drawn at 20, 150 − 20 − 30 + 80 = 180",
-            [true, 30],
-            [false, 0],
-            20,
-            "min-height: 184px; --spare: 2px",
-        ],
-    ])("counts each row at the end of its slide with %s", async (_name, first, second, spare, expected) => {
+    it("takes no more rows for content a whole row high, give or take a fraction of a pixel", async () => {
         const element = await card({}, "grid");
-        const expanders = [...element.shadowRoot!.querySelectorAll<HTMLElement>(".expander")];
-        expect(expanders.length).toBe(2);
-        [first, second].forEach(([open, drawn], index) => {
-            expanders[index].classList.toggle("open", open);
-            box(expanders[index], 0, drawn);
-            box(expanders[index].querySelector(".details")!, 0, index === 0 ? 80 : 50);
-        });
-        one(element, ".body").style.paddingTop = `${spare}px`;
-        expect(await filled(element, 139)).toBe(expected);
+        fill(element, 120, 111.005);
+        expect(one(element, "ha-card").style.minHeight).toBe("248px");
+    });
+
+    it("gives the room left over to a list that runs past its rows, which scrolls", async () => {
+        const element = await card({ list_rows: 1 }, "grid");
+        // The list shows 64 px of its 300: 201 px, on four rows of 248, which leaves the list 47 px more.
+        fill(element, 120, 300, 64);
+        expect(one(element, "ha-card").style.minHeight).toBe("248px");
+        expect(one(element, ".body").style.maxHeight).toBe("111px");
+    });
+
+    it("counts a row sliding open at its end", async () => {
+        const element = await card({}, "grid");
+        one(element, ".summary").click();
+        await element.updateComplete;
+        const expander = one(element, ".expander.open");
+        box(expander, 0, 0);
+        box(expander.querySelector(".details")!, 0, 80);
+        fill(element, 120, 100);
+        // 237 px and the 80 px the details will have: 317 px, on six rows of 376.
+        expect(one(element, "ha-card").style.minHeight).toBe("376px");
+    });
+
+    it("ends on a whole row under a message too", async () => {
+        const element = await card({}, "grid", hass([], "unavailable"));
+        fill(element, 60, 0);
+        expect(one(element, "ha-card").style.minHeight).toBe("120px");
     });
 
     it.each([
-        ["outside a sections view", {}, undefined, ""],
-        ["on rows set in the layout tab", { grid_options: { rows: 5 } }, "grid", "height: 100%"],
-    ])("leaves its rows alone %s", async (_name, config, layout, expected) => {
-        expect(await filled(await card(config, layout), 139)).toBe(expected);
+        ["held to rows in the layout tab", { grid_options: { rows: 5 } }, "grid"],
+        ["held to its own rows", { rows: 5 }, "grid"],
+        ["outside a sections view, where there are no rows to end on", {}, ""],
+    ])("sets no height of its own %s", async (_name, extra, layout) => {
+        const element = await card(extra, layout);
+        one(element, "ha-card").style.minHeight = "500px";
+        one(element, ".body").style.maxHeight = "50px";
+        fill(element, 120, 100);
+        expect(one(element, "ha-card").style.minHeight).toBe("");
+        expect(one(element, ".body").style.maxHeight).toBe("");
     });
+});
 
-    // 500 px rounded down to the rows is 440.
-    it.each([
-        ["under it, on the rows its content needs", 139, "max-height: 440px; min-height: 184px; --spare: 17px"],
-        ["over it, on the limit rounded down to the rows", 600, "max-height: 440px; min-height: 440px"],
-    ])("grows up to a limit on automatic rows %s", async (_name, end, expected) => {
-        expect(await filled(await card({ max_height: 500 }, "grid"), end)).toBe(expected);
-    });
-
-    // Held to 300 px, the room left over is spread as on filled rows while it is less than a row, and otherwise left under
-    // the content. The rows scrolled down by 100 px end 100 px lower than drawn.
-    it.each<[string, Record<string, unknown>, number, number, string]>([
-        ["a little room under the title", { title: "Varoitukset" }, 260, 0, "height: 300px; --spare: 29px"],
-        ["a little room around the content without a title", {}, 260, 0, "height: 300px; --spare: 14px"],
-        ["a row or more under the content", { title: "Varoitukset" }, 200, 0, "height: 300px"],
-        ["nothing for scrolled rows longer than the card", { title: "Varoitukset" }, 280, 100, "height: 300px"],
-    ])("held to a height, spreads %s", async (_name, config, end, scrolled, expected) => {
-        const element = await card({ ...config, height: 300 }, "grid");
-        laidOut(element, end);
-        box(one(element, "ha-card"), 0, 300);
-        Object.defineProperty(one(element, ".body"), "scrollTop", { value: scrolled, configurable: true });
+describe("a held card's timeline", () => {
+    /** Gives a held card's list a box `shown` px high with content `content` px tall, measures it and redraws. */
+    async function measure(element: FmiWarningsCard, shown: number, content: number): Promise<boolean> {
+        const body = one(element, ".body");
+        box(body, 100, shown);
+        box(body.lastElementChild!, 100 + Math.min(content, shown) - 32, 32);
+        Object.defineProperty(body, "scrollHeight", { value: Math.max(content, shown), configurable: true });
+        Object.defineProperty(body, "clientHeight", { value: shown, configurable: true });
         (element as unknown as { fillRows(): void }).fillRows();
         await element.updateComplete;
-        expect(style(element)).toBe(expected);
+        return one(element, ".lanes").classList.contains("packed");
+    }
+
+    it("gives each lane its full height when the list still shows all its rows, and packs them when it doesn't", async () => {
+        const element = await card({ rows: 6 }, "grid");
+        expect(element.shadowRoot!.querySelectorAll(".lanes > .lane")).toHaveLength(2);
+        // Packed, the list has 150 px. Full lanes take 32 more, leaving 118.
+        expect(await measure(element, 150, 118)).toBe(false);
+        // Unpacked, the same content in the 118 px left stays so.
+        expect(await measure(element, 118, 118)).toBe(false);
+        // Content that grows past the room packs them again, and stays packed in the room that gives back.
+        expect(await measure(element, 118, 130)).toBe(true);
+        expect(await measure(element, 150, 130)).toBe(true);
     });
 
-    it("lets go of the rows it filled once held to a height, and doesn't bring them back before it is measured again", async () => {
+    it("keeps a following card's lanes full, and a held card's packed until it has measured its room", async () => {
         const element = await card({}, "grid");
-        expect(await filled(element, 139)).toBe("min-height: 184px; --spare: 17px");
-        element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY, height: 300 } as never);
-        await element.updateComplete;
-        expect(await filled(element, 139)).toBe("height: 300px");
-        element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY } as never);
-        await element.updateComplete;
-        expect(style(element)).toBe("");
+        expect(one(element, ".lanes").classList.contains("packed")).toBe(false);
+        const held = await card({ rows: 3 }, "grid");
+        expect(one(held, ".lanes").classList.contains("packed")).toBe(true);
     });
 });

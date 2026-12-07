@@ -9,19 +9,34 @@ import type { CSSResultGroup, PropertyValues, TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { CARD_VERSION, DEFAULT_SCROLL_INDICATOR, FALLBACK_ICON, LEVEL_COLORS, PAST_COUNT, PAST_DAYS, TICK_MS, TYPE_ICONS } from "./const";
+import { CARD_VERSION, FALLBACK_ICON, LEVEL_COLORS, PAST_COUNT, PAST_DAYS, TICK_MS, TYPE_ICONS } from "./const";
 import "./editor";
-import { ScrollFade, fadeStyles, scrollIndicator, validScrollIndicator } from "./fade";
+import { lookScroll, markBar } from "./look";
+import { ScrollFade, fadeStyles } from "./fade";
 import type { HomeAssistant } from "./hass";
-import { gridMinRows, heightCardSize, heightStyle, validHeight } from "./height";
+import {
+    cardSize,
+    filledHeights,
+    gridRows,
+    heightStyle,
+    listHeight,
+    removedOptions,
+    rowsHeight,
+    validHeight,
+    validListRows,
+    validRows,
+    wholeRows,
+} from "./list-size";
 import { browserLanguage, translate } from "./localize/localize";
-import { drawnScale, fillLimit, filledHeight, filledStyle, heldSpare, spareRoom, validRowStep } from "./rows";
 import type { FmiWarningsCardConfig, Warning } from "./types";
 import { eventEntity, isWarningsSensor, moment, pastWarnings, timeline, visibleWarnings, warningsSensors } from "./warnings";
 import type { HistoryRow, Past, Shown } from "./warnings";
 
-/** The card's padding and border, top and bottom, so that its parts, each on the half-row step of 32 px, end on the rows. */
-const PADDING = 24;
+/** Room for a height measured in fractions of a pixel, so content exactly a whole row high takes no more. */
+const SLACK_PX = 0.01;
+
+/** A timeline lane's full height, the step of a bar with its name. */
+const LANE_PX = 32;
 
 export class FmiWarningsCard extends LitElement {
     @property({ attribute: false }) public hass?: HomeAssistant;
@@ -48,25 +63,27 @@ export class FmiWarningsCard extends LitElement {
     private historyFailed = false;
     /** Set when a tap opens a warning over a held card, so the overlay's close button takes the focus once drawn. */
     private focusOverlay = false;
+    /** Set when an open warning's overlay had the focus as the warning went, to give it to the rows. */
+    private focusRows = false;
     /** Counts the minutes, so the card redraws for the time even when its sensor hasn't changed. */
     @state() private tick = 0;
     private ticker?: ReturnType<typeof setInterval>;
-    /** The height that fills the card's rows on automatic rows, and the room in it the content leaves over. */
-    @state() private filled = 0;
-    @state() private spare = 0;
     /** While a row slides open or shut, so the card's height follows the slide instead of HA's own transition. */
     @state() private sliding = false;
+
+    /** Held, whether the list still shows all of its rows under a timeline whose lanes each have their full height. */
+    @state() private roomy = false;
     private slideTimer?: ReturnType<typeof setTimeout>;
     private frame?: number;
     private readonly resizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => this.measureSoon());
 
     constructor() {
         super();
-        // Fades the body's edges while the card is held to a height, through the card's own lifecycle.
+        // Fades the list's edges where it runs on, through the card's own lifecycle.
         new ScrollFade(
             this,
-            () => (this.heightStyle() ? this.renderRoot.querySelectorAll<HTMLElement>(".body") : []),
-            () => scrollIndicator(this.config ?? {}, DEFAULT_SCROLL_INDICATOR),
+            () => this.renderRoot.querySelectorAll<HTMLElement>(".body"),
+            () => (this.config?.hide_scrollbar ? "fade" : "both"),
         );
     }
 
@@ -83,34 +100,39 @@ export class FmiWarningsCard extends LitElement {
         if (!config || typeof config.entity !== "string" || config.entity === "") {
             throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
         }
-        if (!validHeight(config)) {
-            throw new Error(translate(browserLanguage(), "common.invalid_height"));
+        const removed = removedOptions(config);
+        if (removed.length > 0) {
+            throw new Error(translate(browserLanguage(), "common.removed_options").replace("{options}", removed.join(", ")));
         }
-        if (!validRowStep(config)) {
-            throw new Error(translate(browserLanguage(), "common.invalid_row_step"));
+        const least = minRows(config);
+        if (!validRows(config, least)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_rows").replace("{min}", String(least)));
         }
-        if (!validScrollIndicator(config)) {
-            throw new Error(translate(browserLanguage(), "common.invalid_scroll_indicator"));
+        if (!validHeight(config, least)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_height").replace("{min}", String(rowsHeight(least))));
         }
-        this.config = config;
+        if (!validListRows(config)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_list_rows"));
+        }
+        if (config.hide_scrollbar != null && typeof config.hide_scrollbar !== "boolean") {
+            throw new Error(translate(browserLanguage(), "common.invalid_hide_scrollbar"));
+        }
+        // A title of only spaces is a way to have none.
+        this.config = config.title?.trim() ? config : { ...config, title: undefined };
     }
 
-    /** In units of 50 px, for a masonry view: the title, the timeline and a row per warning, or the height it is held to. */
+    /** In units of 50 px, for a masonry view: the height it is held to, or its list full with two rows for the rest. */
     public getCardSize(): number {
-        const now = Date.now();
-        const shown = visibleWarnings(this.hass?.states[this.config?.entity ?? ""]?.attributes.warnings, now);
-        const drawn = this.config?.show_timeline !== false && timeline(shown, now, this.language(), this.timeZone()).bars.length > 0;
-        const past = this.list.past.length;
-        const size = (this.config?.title ? 1 : 0) + (drawn ? 2 : 0) + Math.max(1, shown.length) + (past ? past + 1 : 0);
-        return heightCardSize(this.config ?? {}, size, this.minimumHeight());
+        return cardSize(this.config ?? {});
     }
 
     /**
      * In a sections view the card takes a whole section by default. Below 9 columns, 214 px on a 320 px phone, a
-     * row's name and time have too little room to read, so it is never narrower, nor lower than its minimum height.
+     * row's name and time have too little room to read, so it is never narrower, nor held lower than its least rows.
      */
     public getGridOptions(): Record<string, unknown> {
-        return { columns: 12, min_columns: 9, rows: "auto", min_rows: gridMinRows(this.minimumHeight()) };
+        const rows = gridRows(this.config ?? {});
+        return { columns: 12, min_columns: 9, min_rows: minRows(this.config ?? {}), ...(rows === undefined ? {} : { rows }) };
     }
 
     /** A warning moves from coming up to in force, and one that has expired goes, between the sensor's updates. */
@@ -139,8 +161,6 @@ export class FmiWarningsCard extends LitElement {
             changed.has("layout") ||
             changed.has("opened") ||
             changed.has("tick") ||
-            changed.has("filled") ||
-            changed.has("spare") ||
             changed.has("sliding") ||
             changed.has("history") ||
             !this.config ||
@@ -177,6 +197,8 @@ export class FmiWarningsCard extends LitElement {
             [...rowKeys(past.map(({ warning }) => ({ warning, active: false })))].map(([warning, key]) => [warning, `past:${key}`]),
         );
         if (this.opened !== undefined && ![...keys.values(), ...pastKeys.values()].includes(this.opened)) {
+            // An overlay that goes with its warning would take the focus with it, so it goes to the rows instead.
+            this.focusRows = this.renderRoot instanceof ShadowRoot && this.renderRoot.activeElement?.closest(".overlay") != null;
             this.opened = undefined;
         }
         this.list = { now, shown, keys, past, pastKeys };
@@ -237,15 +259,13 @@ export class FmiWarningsCard extends LitElement {
         }
         const title = this.config.title;
         const held = !!this.heightStyle();
-        // With nothing in force, the line saying so stays right under the title and the room left over goes under it.
-        const calm = Boolean(title) && this.calm();
-        const classes = [held ? "held" : "", this.sliding ? "sliding" : "", title ? "titled" : "", calm ? "calm" : ""]
+        const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", title ? "titled" : ""]
             .filter(Boolean)
             .join(" ");
         return html`
             <ha-card class=${classes} style=${this.cardStyle()}>
-                ${title ? html`<h1 class="card-title ${calm ? "" : "spare"}" title=${title}>${title}</h1>` : nothing}
-                ${this.content(this.config.entity, calm ? "spare" : title ? "" : "spare-top", held)} ${held ? this.overlay() : nothing}
+                ${title ? html`<h1 class="card-title" title=${title}>${title}</h1>` : nothing} ${this.content(this.config.entity, held)}
+                ${held ? this.overlay() : nothing}
             </ha-card>
         `;
     }
@@ -255,60 +275,51 @@ export class FmiWarningsCard extends LitElement {
         if (card && this.isConnected) {
             this.resizes?.observe(card);
             this.measureSoon();
+            markBar(this, this.renderRoot.querySelector<HTMLElement>(".look-scroll"));
         }
         if (this.focusOverlay) {
             this.focusOverlay = false;
             this.renderRoot.querySelector<HTMLElement>(".overlay .close")?.focus();
         }
+        if (this.focusRows) {
+            this.focusRows = false;
+            this.renderRoot.querySelector<HTMLElement>(".summary")?.focus();
+        }
     }
 
-    /** Whether the sensor has no warning in force to show. */
-    private calm(): boolean {
-        const entity = this.config ? this.hass?.states[this.config.entity] : undefined;
-        return (
-            Boolean(entity) &&
-            entity!.state !== "unavailable" &&
-            entity!.state !== "unknown" &&
-            isWarningsSensor(entity) &&
-            !this.list.shown.length
-        );
-    }
-
-    /**
-     * `spare` is the class that takes the room a whole row leaves over, on the content when the card has no title. Held to
-     * a height, the timeline stays in a band of its own above the rows, and only they and the warnings that have ended
-     * scroll.
-     */
-    private content(entityId: string, spare: string, held: boolean): TemplateResult {
+    /** The timeline in a band of its own over the list, the warnings' rows and those that have ended, which scrolls when it is long. */
+    private content(entityId: string, held: boolean): TemplateResult {
         const entity = this.hass?.states[entityId];
         if (!entity) {
-            return html`<div class="message ${spare}">${this.text("common.no_entity", { entity: entityId })}</div>`;
+            return html`<div class="message">${this.text("common.no_entity", { entity: entityId })}</div>`;
         }
         if (entity.state === "unavailable" || entity.state === "unknown") {
-            return html`<div class="message ${spare}">${this.text("common.unavailable")}</div>`;
+            return html`<div class="message">${this.text("common.unavailable")}</div>`;
         }
         if (!isWarningsSensor(entity)) {
-            return html`<div class="message ${spare}">${this.text("common.not_warnings", { entity: entityId })}</div>`;
+            return html`<div class="message">${this.text("common.not_warnings", { entity: entityId })}</div>`;
         }
         const { now, shown, keys, past, pastKeys } = this.list;
         // Under an open warning, the rows are out of reach of Tab and a screen reader, as of a tap.
         const covered = held && this.opened !== undefined;
         // Keyed, so each warning keeps its own row as others come and go, and an open one isn't drawn into a closed one.
         const ended = past.length
-            ? html`<div class="past-label">${this.text("common.past")}</div>
-                  <div class="rows past">
+            ? html`<div class="past">
+                  <div class="past-label">${this.text("common.past")}</div>
+                  <div class="rows">
                       ${repeat(
                           past,
                           ({ warning }) => pastKeys.get(warning)!,
                           (item) => this.row({ warning: item.warning, active: false }, pastKeys.get(item.warning)!, now, held, item),
                       )}
-                  </div>`
+                  </div>
+              </div>`
             : nothing;
         if (!shown.length) {
-            return html`<div class="empty ${spare}">
+            return html`<div class="empty">
                     <ha-icon icon="mdi:check-circle-outline"></ha-icon><span>${this.text("common.no_warnings")}</span>
                 </div>
-                ${past.length ? html`<div class="body" ?inert=${covered}>${ended}</div>` : nothing}`;
+                ${past.length ? html`<div class="body look-scroll" ?inert=${covered}>${ended}</div>` : nothing}`;
         }
         const timeline = this.config?.show_timeline === false ? nothing : this.timeline(shown, now, keys, held);
         const rows = html`<div class="rows">
@@ -318,28 +329,25 @@ export class FmiWarningsCard extends LitElement {
                 (item) => this.row(item, keys.get(item.warning)!, now, held),
             )}
         </div>`;
-        if (held) {
-            return html`<div class="band ${spare}">${timeline}</div>
-                <div class="body" ?inert=${covered}>${rows}${ended}</div>`;
-        }
-        return html`<div class="body ${spare}">${timeline}${rows}${ended}</div>`;
+        return html`${timeline === nothing ? nothing : html`<div class="band">${timeline}</div>`}
+            <div class="body look-scroll" ?inert=${covered}>${rows}${ended}</div>`;
     }
 
     /**
      * Today and the next two days, a bar per warning in lanes they share when they follow each other, and a line at now.
-     * Held, the lanes share the room of one, so the timeline is the same height whatever the warnings: two lanes are
-     * bars with an icon, more are thin bars alone.
+     * Held with too little room for the list under them, the lanes share the room of one, so the timeline is the same height
+     * whatever the warnings: two lanes are bars with an icon, more are thin bars alone.
      */
     private timeline(shown: Shown[], now: number, keys: Map<Warning, string>, held: boolean): TemplateResult | typeof nothing {
         const { days, now: at, bars, lanes } = timeline(shown, now, this.language(), this.timeZone());
         if (!bars.length) {
             return nothing;
         }
-        const packed = held && lanes > 1 ? `packed ${lanes > 2 ? "thin" : ""}` : "";
+        const packed = held && !this.roomy && lanes > 1 ? `packed ${lanes > 2 ? "thin" : ""}` : "";
         return html`
             <div class="timeline" aria-hidden="true">
                 <div class="now-label" style="left:${at}%">${this.text("common.now")}</div>
-                <div class="lanes ${packed}" style="--lane: ${32 / lanes}px">
+                <div class="lanes ${packed}" style="--lane: ${LANE_PX / lanes}px">
                     ${days.slice(1).map(({ left }) => html`<span class="midnight" style="left:${left}%"></span>`)}
                     <span class="now" style="left:${at}%"></span>
                     ${Array.from(
@@ -391,7 +399,7 @@ export class FmiWarningsCard extends LitElement {
                             <span class="name" title=${warning.event}>${warning.event}</span>
                             <span class="time">${past ? this.ended(past, now) : this.period(warning, active, now)}</span>
                         </span>
-                        <ha-icon class="chevron" icon=${held ? "mdi:chevron-right" : "mdi:chevron-down"}></ha-icon>
+                        <span class="chev-end"><ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon></span>
                     </button>
                     ${
                         held
@@ -443,7 +451,7 @@ export class FmiWarningsCard extends LitElement {
                         <ha-icon icon="mdi:close"></ha-icon>
                     </button>
                 </div>
-                <div class="overlay-body">${this.details(warning, level)}</div>
+                <div class="overlay-body look-scroll">${this.details(warning, level)}</div>
             </div>
         `;
     }
@@ -556,18 +564,8 @@ export class FmiWarningsCard extends LitElement {
         scrollTo(row);
     };
 
-    /**
-     * The lowest the card is held to, in pixels: its padding and border, the title when it has one, the timeline's band
-     * when it is shown, and the first line of a warning's row, each on the half-row step. The rest of a row that wraps
-     * scrolls with the other rows.
-     */
-    private minimumHeight(): number {
-        const step = 32;
-        return PADDING + (this.config?.title ? step : 0) + (this.config?.show_timeline === false ? 0 : 2 * step) + step;
-    }
-
     private heightStyle(): string {
-        return heightStyle(this.config ?? {}, this.layout, this.minimumHeight());
+        return heightStyle(this.config ?? {}, this.layout);
     }
 
     private measureSoon(): void {
@@ -576,75 +574,69 @@ export class FmiWarningsCard extends LitElement {
     }
 
     /**
-     * In a sections view whose rows are left automatic, the card takes the whole rows its content needs, or the half rows
-     * with `row_step: half`, so the cards under it stay on the rows, up to the limit of a card that grows up to one. The
-     * room left over goes under the title (under the line saying there are no warnings when there are none), or without
-     * one its upper half goes above the content, which is centred. A row
-     * sliding open or shut counts as it will be when the slide ends. A card held to a height that leaves less than a row
-     * over its content spreads that room the same way.
+     * Following its content in a sections view, the card ends on a whole row, so the cards under it stay on the rows. What
+     * that leaves over goes to the list when it scrolls, and otherwise stays at the card's end. A row sliding open or shut
+     * counts as it will be when the slide ends, so the card slides there with it rather than a row at a time.
      */
     private fillRows(): void {
         const card = this.renderRoot.querySelector<HTMLElement>("ha-card");
-        if (!card || !card.clientWidth) {
+        if (!card) {
             return;
         }
-        const limit = fillLimit(this.config ?? {}, this.layout, this.minimumHeight());
-        const held = !limit && Boolean(heightStyle(this.config ?? {}, this.layout, this.minimumHeight()));
-        if (!limit && !held) {
-            this.filled = 0;
-            this.spare = 0;
+        const body = card.querySelector<HTMLElement>(":scope > .body");
+        if (this.layout !== "grid" || this.heightStyle()) {
+            card.style.minHeight = "";
+            body?.style.removeProperty("max-height");
+            if (this.heightStyle()) {
+                this.fitLanes(body);
+            }
             return;
         }
-        // From the card's top to the end of its own last part, never its own height, which is the min-height set here, and
-        // never an element a theme adds to it.
-        const parts = card.querySelectorAll<HTMLElement>(
-            ":scope > .card-title, :scope > .message, :scope > .empty, :scope > .band > .timeline, :scope > .body > .timeline, " +
-                ":scope > .body > .rows > .row, :scope > .body > .past-label",
-        );
-        const last = parts[parts.length - 1];
-        if (!last) {
-            return;
-        }
-        // Drawn sizes are unscaled, as the padding and border added to them are the layout's.
-        const scale = drawnScale(card);
+        const box = card.getBoundingClientRect();
         const style = getComputedStyle(card);
-        // However far the rows are scrolled, as a held card's scroll.
-        let content =
-            (last.getBoundingClientRect().bottom - card.getBoundingClientRect().top) / scale +
-            (card.querySelector<HTMLElement>(":scope > .body")?.scrollTop ?? 0) +
-            px(style.paddingBottom) +
-            px(style.borderBottomWidth);
-        // A slide's box is clipped while it moves, so each fold counts at its end: an open one at its details, a shut one at nothing.
-        for (const expander of card.querySelectorAll<HTMLElement>(".expander")) {
-            const end = expander.classList.contains("open")
-                ? (expander.querySelector<HTMLElement>(".details")?.getBoundingClientRect().height ?? 0)
-                : 0;
-            content += (end - expander.getBoundingClientRect().height) / scale;
-        }
-        // The spare room as drawn now.
-        const spare = card.querySelector<HTMLElement>(".spare, .spare-top");
-        if (spare) {
-            const spareStyle = getComputedStyle(spare);
-            content -= px(spare.classList.contains("spare") ? spareStyle.paddingBottom : spareStyle.paddingTop);
-        }
-        if (held) {
-            this.filled = 0;
-            this.spare = heldSpare(card.getBoundingClientRect().height / scale, content);
+        const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
+        if (!body) {
+            const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
+            card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX)}px`;
             return;
         }
-        const filled = filledHeight(content, this.config ?? {}, limit);
-        this.filled = filled;
-        this.spare = spareRoom(filled, content);
+        const bodyBox = body.getBoundingClientRect();
+        // A scroll height is a whole number, so a list that shows all of its content is measured by its box.
+        const tall = (body.scrollHeight > body.clientHeight ? body.scrollHeight : bodyBox.height) + slideLeft(body);
+        const fill = filledHeights(bodyBox.top - box.top + foot, tall, listHeight(this.config ?? {}));
+        card.style.minHeight = `${fill.card}px`;
+        if (fill.list === undefined) {
+            body.style.removeProperty("max-height");
+        } else {
+            body.style.maxHeight = `${fill.list}px`;
+        }
     }
 
     /**
-     * The card's inline style: the height it is held to, or the rows it fills up to any limit, with their spare room, all
-     * of it under the title or the no-warnings line, or without a title the upper half above the content.
+     * Held, the timeline's lanes get their full height when the list still shows all of its rows under them, and share one
+     * lane's height otherwise. The room is counted as it would be packed, so the answer doesn't change with the choice.
      */
+    private fitLanes(body: HTMLElement | null): void {
+        const lanes = this.renderRoot.querySelectorAll(".lanes > .lane").length;
+        if (!body || lanes < 2) {
+            return;
+        }
+        const packing = (lanes - 1) * LANE_PX;
+        const bodyBox = body.getBoundingClientRect();
+        const content =
+            body.scrollHeight > body.clientHeight
+                ? body.scrollHeight
+                : (body.lastElementChild?.getBoundingClientRect().bottom ?? bodyBox.top) - bodyBox.top;
+        const packedRoom = bodyBox.height + (this.roomy ? packing : 0);
+        const roomy = content - SLACK_PX <= packedRoom - packing;
+        if (roomy !== this.roomy) {
+            this.roomy = roomy;
+        }
+    }
+
+    /** The card's inline style: the height it is held to, or the most its list takes while it follows its content. */
     private cardStyle(): string {
-        const style = filledStyle(this.config ?? {}, this.layout, this.minimumHeight(), this.filled);
-        const spare = this.config?.title ? this.spare : Math.floor(this.spare / 2);
-        return spare ? [style, `--spare: ${spare}px`].filter(Boolean).join("; ") : style;
+        return this.heightStyle() || `--list: ${listHeight(this.config ?? {})}px`;
     }
 
     private timeZone(): string | undefined {
@@ -662,46 +654,44 @@ export class FmiWarningsCard extends LitElement {
 
     static get styles(): CSSResultGroup {
         return [
+            lookScroll,
             css`
                 :host {
                     display: block;
                     height: 100%;
+                    container-type: inline-size;
                 }
 
                 /*
-                 * The card is the container its layout measures, so it follows its own width, in a sections view or not.
-                 * Held to a height, fixed or at most, or by a fixed number of rows in a sections view, the title and the
-                 * timeline's band stay and only the rows scroll, and an opened warning covers the card under its title. The
+                 * The card's host is the container its layout measures, so it follows its own width, in a sections view or
+                 * not, and every width rule asks the same box. The title and the timeline's band stay, and only the list
+                 * under them scrolls. Held to rows or a height, an opened warning covers the card under its title, and the
                  * card is never lower than its title, the band and a row. Clipped, not hidden, which would make the card a
                  * scroller that bringing a row into view could scroll out of place. Positioned, for the overlay.
-                 *
-                 * Its parts step in half rows of a sections view, 32 px, so that with its 24 px of padding and border the
-                 * card is 32k − 8 px tall and fills whole or half rows exactly: the title, a line of a row or of a message,
-                 * and the timeline's frame and each of its lanes one step each. Only an opened row's details are free.
                  */
                 ha-card {
                     /* ha-card's own transition covers every property, so a change in the rows filled would animate. Only a slide does. */
                     transition: none;
                     position: relative;
                     overflow: clip;
-                    container-type: inline-size;
                     box-sizing: border-box;
                     height: 100%;
                     display: flex;
                     flex-direction: column;
-                    padding: 11px 16px;
+                    --look-pad: 16px;
+                    padding: var(--look-pad);
                     font-variant-numeric: tabular-nums;
+                }
+
+                @container (max-width: 399px) {
+                    ha-card {
+                        --look-pad: 12px;
+                    }
                 }
 
                 /* The card's height follows a row's slide, instead of moving on Home Assistant's own transition. */
                 ha-card.sliding {
-                    transition: min-height 0.2s ease;
-                }
-
-                /* And so does the room a whole row leaves over, which changes with the slide's end. */
-                ha-card.sliding > .spare,
-                ha-card.sliding > .spare-top {
-                    transition: padding 0.2s ease;
+                    transition: min-height var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 ha-card > * {
@@ -710,41 +700,29 @@ export class FmiWarningsCard extends LitElement {
 
                 /*
                  * Never sideways, where a turning chevron would otherwise flash a scrollbar for a moment. It reaches out over
-                 * the card's padding to the sides, so its clipped edges don't cut what sits at the content's edge, such as the
-                 * timeline's "now" label near midnight.
+                 * the card's padding at its start too, so its clipped edges don't cut a row's highlight, which reaches past
+                 * the row's start. Its end is the shared scroller's.
                  */
                 ha-card > .body {
-                    margin: 0 -16px;
-                    padding: 0 16px;
+                    margin-inline-start: calc(-1 * var(--look-pad));
+                    padding-inline-start: var(--look-pad);
                     flex: 1 1 auto;
                     min-height: 0;
                     overflow-x: hidden;
-                    overflow-y: auto;
-                    scrollbar-width: thin;
                 }
 
-                /* Held, the rows keep the scrollbar's room whether they scroll or not, as room that came with the scrolling
-                would make a row's time go under its name, and keep the card scrolling. */
-                ha-card.held > .body {
-                    scrollbar-gutter: stable;
+                /* Following its content, the list is as tall as its rows, up to the height the config gives it. */
+                ha-card.follows > .body {
+                    flex: 0 1 auto;
+                    max-height: var(--list);
                 }
 
                 .card-title {
                     margin: 0;
-                    font-size: var(--ha-card-header-font-size, 24px);
+                    font-size: 20px;
                     font-weight: var(--ha-font-weight-normal, 400);
                     line-height: 32px;
                     overflow-wrap: anywhere;
-                }
-
-                /* The room left over, under the title, or its upper half above the content without one. Padding, not a
-                margin, which would collapse into a neighbour's. */
-                ha-card > .spare {
-                    padding-bottom: var(--spare, 0px);
-                }
-
-                ha-card > .spare-top {
-                    padding-top: var(--spare, 0px);
                 }
 
                 .message {
@@ -862,7 +840,7 @@ export class FmiWarningsCard extends LitElement {
                 }
 
                 /* On a card narrower than 434 px, 400 inside its padding, the bars are too short to name. The rows say what each is. */
-                @container (max-width: 399px) {
+                @container (max-width: 433px) {
                     .bar .label {
                         display: none;
                     }
@@ -931,15 +909,11 @@ export class FmiWarningsCard extends LitElement {
                     min-width: 0;
                 }
 
-                /* Drawn inside, where the body's clipped edges can't cut it. */
-                .summary:focus-visible {
-                    outline-offset: -2px;
-                }
-
                 .summary {
                     position: relative;
+                    isolation: isolate;
                     display: grid;
-                    grid-template-columns: 24px minmax(0, 1fr) 20px;
+                    grid-template-columns: 24px minmax(0, 1fr) 15px;
                     align-items: center;
                     gap: 10px;
                     width: 100%;
@@ -953,10 +927,16 @@ export class FmiWarningsCard extends LitElement {
                     cursor: pointer;
                 }
 
+                /* Drawn inside, where the body's clipped edges can't cut it. */
+                .summary:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: -2px;
+                }
+
                 /*
-                 * The name and the time on one line while both fit whole; the time moves under the name when they don't. Each
-                 * line is a step, its first 24 px inside the summary's padding. Centred on the line, not on a shared baseline,
-                 * which for the name's and the time's two sizes would add a pixel to it.
+                 * The name and the time on one line while both fit whole, a row of 32 px with the summary's padding; the time
+                 * moves under the name when they don't, on a line of its own just under it. Centred on the line, not on a
+                 * shared baseline, which for the name's and the time's two sizes would add a pixel to it.
                  */
                 .text {
                     display: flex;
@@ -964,8 +944,7 @@ export class FmiWarningsCard extends LitElement {
                     align-items: center;
                     gap: 0 10px;
                     min-width: 0;
-                    margin: -4px 0;
-                    line-height: 32px;
+                    line-height: 24px;
                 }
 
                 /* One line, cut short when even a line of its own is too narrow. An opened row shows it whole. */
@@ -984,18 +963,64 @@ export class FmiWarningsCard extends LitElement {
 
                 .time {
                     font-size: 13px;
+                    line-height: 16px;
                     color: var(--secondary-text-color);
+                }
+
+                /* The arrow is narrower than its icon, so the icon stands in a box that clips it, the arrow ending at the row's end. */
+                .chev-end {
+                    display: flex;
+                    justify-content: flex-end;
+                    width: 15px;
+                    overflow: hidden;
                 }
 
                 .chevron {
                     --mdc-icon-size: 20px;
+                    flex: none;
                     display: flex;
+                    line-height: 0;
+                    width: 20px;
+                    height: 20px;
                     color: var(--secondary-text-color);
-                    transition: transform 0.2s;
+                    transition: transform var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 .summary[aria-expanded="true"] .chevron {
-                    transform: rotate(180deg);
+                    transform: rotate(90deg);
+                }
+
+                /* Lit from 4 px before the stripe to 4 px past the chevron, or 2 px with the narrow padding, under what it holds. */
+                .summary::after {
+                    content: "";
+                    position: absolute;
+                    z-index: -1;
+                    inset: 2px -4px 2px -18px;
+                    border-radius: 8px;
+                }
+
+                @container (max-width: 399px) {
+                    .summary::after {
+                        right: -2px;
+                    }
+                }
+
+                @media (hover: hover) {
+                    .summary:hover::after {
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    }
+
+                    .summary:hover .chevron {
+                        color: var(--primary-text-color);
+                    }
+
+                    .bar:hover {
+                        box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    }
+
+                    .close:hover {
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    }
                 }
 
                 .upcoming .summary ha-icon,
@@ -1003,15 +1028,30 @@ export class FmiWarningsCard extends LitElement {
                     opacity: 0.75;
                 }
 
-                /* The warnings that have ended, under a label of half a row, dimmed, a line above the first of them. */
+                /*
+                 * The warnings that have ended are a panel under the rest, named on its first line and dimmed. A lit row keeps
+                 * 4 px from the panel's sides and bottom, and the name as much room under it, to the first lit row, as over it.
+                 */
+                .past {
+                    margin-top: 10px;
+                    padding: 0 8px 2px;
+                    border-radius: 10px;
+                    background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
+                }
+
+                .empty + .body > .past {
+                    margin-top: 0;
+                }
+
                 .past-label {
-                    box-shadow: inset 0 1px var(--divider-color);
-                    color: var(--secondary-text-color);
-                    font-size: 12px;
-                    font-weight: var(--ha-font-weight-medium, 500);
-                    line-height: 32px;
-                    text-transform: uppercase;
-                    letter-spacing: 0.04em;
+                    padding: 10px 0 8px;
+                    font-size: 14px;
+                    font-weight: 600;
+                    line-height: 20px;
+                }
+
+                .past .summary::after {
+                    right: -4px;
                 }
 
                 .past .stripe,
@@ -1021,27 +1061,31 @@ export class FmiWarningsCard extends LitElement {
                     opacity: 0.55;
                 }
 
-                /* Under the title, or over the whole card without one, its details scrolling when they are long. */
-                /* Focusable only so a click on its text keeps the focus, and Escape, inside it: no ring of its own. */
+                /*
+                 * Under the title, or over the whole card without one, its details scrolling when they are long. Focusable only
+                 * so a click on its text keeps the focus, and Escape, inside it, so it has no ring of its own.
+                 */
                 .overlay {
                     outline: none;
                     position: absolute;
                     inset: 0;
                     display: flex;
                     flex-direction: column;
-                    padding: 11px 0 11px 16px;
-                    background: var(--ha-card-background, var(--card-background-color, #fff));
-                    animation: overlay-in 0.15s ease-out;
+                    padding: var(--look-pad);
+                    /* The card's own background laid over the page's, so the overlay looks like the card but hides what is under it. */
+                    background:
+                        linear-gradient(
+                            var(--ha-card-background, var(--card-background-color, #fff)),
+                            var(--ha-card-background, var(--card-background-color, #fff))
+                        ),
+                        var(--primary-background-color, #fff);
+                    animation: overlay-in var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 ha-card.titled .overlay {
-                    top: calc(43px + var(--spare, 0px));
+                    top: calc(var(--look-pad) + 32px);
                     padding-top: 0;
                     box-shadow: inset 0 1px var(--divider-color);
-                }
-
-                ha-card.titled.calm .overlay {
-                    top: 43px;
                 }
 
                 @keyframes overlay-in {
@@ -1102,10 +1146,6 @@ export class FmiWarningsCard extends LitElement {
                     cursor: pointer;
                 }
 
-                .close:hover {
-                    background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.08);
-                }
-
                 .close:focus-visible {
                     outline: 2px solid var(--primary-color);
                     outline-offset: -2px;
@@ -1114,16 +1154,13 @@ export class FmiWarningsCard extends LitElement {
                 .overlay-body {
                     flex: 1 1 auto;
                     min-height: 0;
-                    overflow-y: auto;
-                    scrollbar-width: thin;
-                    padding-right: 16px;
                 }
 
                 /* The details are always there, folded to nothing and inert while the row is closed, so opening can slide. */
                 .expander {
                     display: grid;
                     grid-template-rows: 0fr;
-                    transition: grid-template-rows 0.2s ease;
+                    transition: grid-template-rows var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 .expander.open {
@@ -1139,9 +1176,7 @@ export class FmiWarningsCard extends LitElement {
                 @media (prefers-reduced-motion: reduce) {
                     .expander,
                     .chevron,
-                    ha-card.sliding,
-                    ha-card.sliding > .spare,
-                    ha-card.sliding > .spare-top {
+                    ha-card.sliding {
                         transition-duration: 1ms;
                     }
                 }
@@ -1183,12 +1218,31 @@ export class FmiWarningsCard extends LitElement {
 }
 
 /**
- * Scrolls the page just enough to show a row opened in an auto card. A held card, whose body scrolls, opens a warning over
- * itself instead.
+ * Scrolls the list, and the page, just enough to show a row opened in a card that follows its content. A held card opens
+ * a warning over itself instead.
  */
 function scrollTo(row: HTMLElement | null | undefined): void {
     const behavior = (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false) ? "auto" : "smooth";
     row?.scrollIntoView({ block: "nearest", behavior });
+}
+
+/**
+ * The least rows the card can be held to: its padding and border (34 px), the title (32), the timeline's band when it is
+ * shown (64) and the first line of a warning's row (32), on whole rows of 64. The title never tips it over a row, so it
+ * isn't counted. The rest of a row that wraps scrolls with the other rows.
+ */
+function minRows(config: Pick<FmiWarningsCardConfig, "show_timeline">): number {
+    return config.show_timeline === false ? 2 : 3;
+}
+
+/** How much a list grows or shrinks once its rows' slides end: an open fold at its details, a shut one at nothing. */
+function slideLeft(body: HTMLElement): number {
+    return [...body.querySelectorAll<HTMLElement>(".expander")].reduce((sum, expander) => {
+        const end = expander.classList.contains("open")
+            ? (expander.querySelector<HTMLElement>(".details")?.getBoundingClientRect().height ?? 0)
+            : 0;
+        return sum + end - expander.getBoundingClientRect().height;
+    }, 0);
 }
 
 function px(value: string): number {

@@ -469,7 +469,7 @@ def map_area(code: str, area: dict) -> dict:
             }
             for w in warnings
         ],
-        "notices": [f"{w[1]}: {w[4]}" for w in warnings],
+        "notices": list(dict.fromkeys(w[4] for w in warnings if w[4])),
         "level": level,
         "level_rank": levels.index(level) + 1,
         "active": bool(in_force),
@@ -899,7 +899,7 @@ def main():
             card_shot("sea", 500, "Pori", title="Sea warnings"),
             card_shot("no-warnings", 500, "Turku", title="Weather warnings"),
             card_shot("no-timeline", 500, "Lahti", show_timeline=False),
-            card_shot("max-height", 500, "Lahti", title="Weather warnings", max_height=280),
+            card_shot("held", 500, "Lahti", title="Weather warnings", rows=3),
             card_shot("narrow", 240, "Lahti"),
             {
                 "name": "warning-map",
