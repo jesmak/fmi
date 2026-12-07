@@ -96,12 +96,22 @@ CONF_MEASUREMENT = "measurement"
 # A forecast measurement's settings until the user changes them.
 FORECAST_DEFAULTS = {CONF_FORECAST_HOURS: 36, CONF_FORECAST_PAST_HOURS: 5, CONF_FORECAST_STEP: 30}
 
+# Home Assistant's positive_int takes 0, which as a forecast's length or step or a stale limit means nothing. A forecast's
+# history may be 0.
+POSITIVE = vol.All(vol.Coerce(int), vol.Range(min=1))
+
 STALE_DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_NO_DATA_ISSUE): cv.boolean,
-        vol.Required(CONF_NO_DATA_ISSUE_HOURS): cv.positive_int,
+        vol.Required(CONF_NO_DATA_ISSUE_HOURS): POSITIVE,
     }
 )
+
+FORECAST_FIELDS = {
+    vol.Required(CONF_FORECAST_HOURS): POSITIVE,
+    vol.Required(CONF_FORECAST_PAST_HOURS): cv.positive_int,
+    vol.Required(CONF_FORECAST_STEP): POSITIVE,
+}
 
 WARNING_TYPES_SELECTOR = SelectSelector(
     SelectSelectorConfig(
@@ -543,10 +553,10 @@ class StationSubentryFlow(ConfigSubentryFlow):
             vol.Optional(CONF_UNIT): cv.string,
             vol.Required(CONF_NEGATIVE_AS_ZERO): cv.boolean,
             vol.Required(CONF_NO_DATA_ISSUE): cv.boolean,
-            vol.Optional(CONF_NO_DATA_ISSUE_HOURS): cv.positive_int,
+            vol.Optional(CONF_NO_DATA_ISSUE_HOURS): POSITIVE,
         }
         if "::forecast" in str(measurement[CONF_QUERY_ID]):
-            fields |= {vol.Required(key): cv.positive_int for key in FORECAST_DEFAULTS}
+            fields |= FORECAST_FIELDS
         defaults = {**FORECAST_DEFAULTS, CONF_NEGATIVE_AS_ZERO: False, CONF_NO_DATA_ISSUE: True}
         schema = self.add_suggested_values_to_schema(vol.Schema(fields), {**defaults, **measurement})
         return self.async_show_form(
