@@ -2,12 +2,23 @@
 
 from datetime import timedelta
 
+import pytest
+import voluptuous as vol
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from test_no_data import FakeApi, _setup
 
-from custom_components.fmi_open_data.const import CONF_LANG, CONF_NO_DATA_ISSUE, CONF_NO_DATA_ISSUE_HOURS, DOMAIN
+from custom_components.fmi_open_data.config_flow import FORECAST_FIELDS, STALE_DATA_SCHEMA
+from custom_components.fmi_open_data.const import (
+    CONF_FORECAST_HOURS,
+    CONF_FORECAST_PAST_HOURS,
+    CONF_FORECAST_STEP,
+    CONF_LANG,
+    CONF_NO_DATA_ISSUE,
+    CONF_NO_DATA_ISSUE_HOURS,
+    DOMAIN,
+)
 
 
 async def test_setting_up_the_integration(hass: HomeAssistant):
@@ -39,3 +50,21 @@ async def test_changing_the_stale_data_settings_applies_to_the_sensors(hass: Hom
     state = hass.states.get(stale_sensor)
     assert state.state == "off"
     assert state.attributes["no_data_issue_hours"] == 120
+
+
+def test_a_stale_limit_is_at_least_an_hour():
+    assert STALE_DATA_SCHEMA({CONF_NO_DATA_ISSUE: True, CONF_NO_DATA_ISSUE_HOURS: "1"})[CONF_NO_DATA_ISSUE_HOURS] == 1
+    with pytest.raises(vol.Invalid):
+        STALE_DATA_SCHEMA({CONF_NO_DATA_ISSUE: True, CONF_NO_DATA_ISSUE_HOURS: 0})
+
+
+def test_a_forecast_may_show_no_history_but_not_be_empty():
+    schema = vol.Schema(FORECAST_FIELDS)
+    assert schema({CONF_FORECAST_HOURS: "1", CONF_FORECAST_PAST_HOURS: 0, CONF_FORECAST_STEP: 1}) == {
+        CONF_FORECAST_HOURS: 1,
+        CONF_FORECAST_PAST_HOURS: 0,
+        CONF_FORECAST_STEP: 1,
+    }
+    for key in (CONF_FORECAST_HOURS, CONF_FORECAST_STEP):
+        with pytest.raises(vol.Invalid):
+            schema({CONF_FORECAST_HOURS: 36, CONF_FORECAST_PAST_HOURS: 5, CONF_FORECAST_STEP: 30, key: 0})
