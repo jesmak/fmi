@@ -107,7 +107,7 @@ class FakeApi:
     def list_parameters(self, lang, params):
         return self.parameters
 
-    def get_unit(self, *args):
+    def get_unit(self, *_):
         self.unit_lookups += 1
         return "°C"
 
@@ -124,7 +124,7 @@ STALE_DATA_SETTINGS = (CONF_NO_DATA_ISSUE, CONF_NO_DATA_ISSUE_HOURS)
 
 async def _setup(hass: HomeAssistant, monkeypatch, api: FakeApi, measurement_settings: dict | None = None, **overrides) -> MockConfigEntry:
     """overrides go to the entry's options when they are stale data settings, measurement_settings to the measurement."""
-    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda *a, **kw: api)
+    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda: api)
     options = {key: value for key, value in overrides.items() if key in STALE_DATA_SETTINGS}
     data = {
         **ENTRY_DATA,

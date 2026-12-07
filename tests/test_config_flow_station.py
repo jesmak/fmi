@@ -64,7 +64,7 @@ async def entry(hass: HomeAssistant, monkeypatch) -> MockConfigEntry:
     FakeTry.data = True
     monkeypatch.setattr("custom_components.fmi_open_data.config_flow.async_catalogue", catalogue)
     monkeypatch.setattr("custom_components.fmi_open_data.config_flow.FMISession", FakeTry)
-    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda *a, **kw: FakeApi(timedelta(minutes=10)))
+    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda: FakeApi(timedelta(minutes=10)))
     entry = MockConfigEntry(domain=DOMAIN, version=3, data={CONF_LANG: "fin", CONF_STRUCTURE: STRUCTURE_VERSION})
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)

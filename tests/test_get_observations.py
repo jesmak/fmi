@@ -45,7 +45,7 @@ async def entry(hass: HomeAssistant) -> MockConfigEntry:
 
 
 def _use(monkeypatch, session: FakeSession) -> FakeSession:
-    monkeypatch.setattr("custom_components.fmi_open_data.services.FMISession", lambda *a, **kw: session)
+    monkeypatch.setattr("custom_components.fmi_open_data.services.FMISession", lambda: session)
     return session
 
 
@@ -183,7 +183,7 @@ def test_fmis_reason_is_read_from_an_http_400(monkeypatch):
         "bare": SimpleNamespace(status_code=400, reason="Bad Request", content=b"Bad Request"),
         "no reason": SimpleNamespace(status_code=400, reason="", content=b""),
     }
-    monkeypatch.setattr("custom_components.fmi_open_data.session.requests.get", lambda url, **kw: responses[url])
+    monkeypatch.setattr("custom_components.fmi_open_data.session.requests.get", lambda url, **_: responses[url])
 
     for url, message in [
         ("long", "Too long time interval requested! No more than 168.000000 hours allowed."),
@@ -200,7 +200,7 @@ def test_fmis_reason_is_read_from_an_http_400(monkeypatch):
 def test_any_other_status_says_what_fmi_answered(monkeypatch):
     # As alerts.fmi.fi answered during an outage.
     response = SimpleNamespace(status_code=503, reason="Service Unavailable", content=b"Service unavailable")
-    monkeypatch.setattr("custom_components.fmi_open_data.session.requests.get", lambda url, **kw: response)
+    monkeypatch.setattr("custom_components.fmi_open_data.session.requests.get", lambda url, **_: response)
 
     with pytest.raises(FMIException) as error:
         FMISession().get_document("https://alerts.fmi.fi/cap/feed/atom_fi-FI.xml")

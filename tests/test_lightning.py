@@ -52,7 +52,7 @@ class FakeSession(FMISession):
 @pytest.fixture
 def session(monkeypatch) -> FakeSession:
     session = FakeSession()
-    monkeypatch.setattr("custom_components.fmi_open_data.lightning.FMISession", lambda *a, **kw: session)
+    monkeypatch.setattr("custom_components.fmi_open_data.lightning.FMISession", lambda: session)
     return session
 
 

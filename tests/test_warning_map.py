@@ -159,7 +159,7 @@ def test_the_map_next_changes_when_a_warning_comes_into_view_starts_or_ends():
 
 async def _setup(hass: HomeAssistant, monkeypatch, api: FakeApi, *subentries) -> MockConfigEntry:
     await hass.config.async_set_time_zone("Europe/Helsinki")
-    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda *a, **kw: api)
+    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda: api)
     entry = MockConfigEntry(
         domain=DOMAIN, version=3, data={CONF_LANG: "fin", CONF_STRUCTURE: STRUCTURE_VERSION}, subentries_data=list(subentries)
     )

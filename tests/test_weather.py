@@ -73,7 +73,7 @@ def _hours(start: str, count: int) -> list[dict]:
 
 
 def _use(monkeypatch, session: FakeSession) -> None:
-    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda *a, **kw: session)
+    monkeypatch.setattr("custom_components.fmi_open_data.weather_coordinator.FMISession", lambda: session)
 
 
 async def _setup(hass: HomeAssistant, monkeypatch, session: FakeSession) -> MockConfigEntry:
@@ -161,7 +161,7 @@ def test_a_place_outside_fmis_area_is_told_apart_from_a_failure(monkeypatch):
         ),
         "broken": SimpleNamespace(status_code=400, reason="Bad Request", content=b"<ExceptionText>Invalid parameter</ExceptionText>"),
     }
-    monkeypatch.setattr("custom_components.fmi_open_data.session.requests.get", lambda url, **kw: responses[url])
+    monkeypatch.setattr("custom_components.fmi_open_data.session.requests.get", lambda url, **_: responses[url])
 
     with pytest.raises(FMINoData):
         FMISession().get_document("outside")
@@ -177,7 +177,7 @@ def test_a_response_with_values_missing_is_refused():
         session.get_coverage("eng", {})
 
 
-async def test_the_hourly_forecast_starts_from_the_hour_under_way(hass: HomeAssistant, helsinki):
+def test_the_hourly_forecast_starts_from_the_hour_under_way():
     forecast = hourly_forecast(_rows(), datetime.fromisoformat("2026-10-15T16:20:00+00:00"))
 
     assert forecast[0]["datetime"] == "2026-10-15T16:00:00+00:00"
@@ -185,7 +185,8 @@ async def test_the_hourly_forecast_starts_from_the_hour_under_way(hass: HomeAssi
     assert forecast[0]["is_daytime"] is False
 
 
-async def test_days_take_their_condition_from_14_and_end_with_the_data(hass: HomeAssistant, helsinki):
+@pytest.mark.usefixtures("helsinki")
+async def test_days_take_their_condition_from_14_and_end_with_the_data(hass: HomeAssistant):
     rows = _rows()
     forecast = daily_forecast(rows, datetime.fromisoformat(NOW))
 
@@ -204,14 +205,16 @@ async def test_days_take_their_condition_from_14_and_end_with_the_data(hass: Hom
     assert "is_daytime" not in forecast[1]
 
 
-async def test_today_after_14_uses_its_nearest_hour(hass: HomeAssistant, helsinki):
+@pytest.mark.usefixtures("helsinki")
+async def test_today_after_14_uses_its_nearest_hour(hass: HomeAssistant):
     rows = _rows()
     forecast = daily_forecast(rows, datetime.fromisoformat(NOW))
 
     assert forecast[0]["condition"] == condition_for(rows[0]["SmartSymbol"])
 
 
-async def test_halves_alternate_from_tonight_to_the_end_of_the_data(hass: HomeAssistant, helsinki):
+@pytest.mark.usefixtures("helsinki")
+async def test_halves_alternate_from_tonight_to_the_end_of_the_data(hass: HomeAssistant):
     forecast = twice_daily_forecast(_rows(), datetime.fromisoformat(NOW))
 
     # The night of the 15th, then a day and a night each up to the night of the 24th, whose 02:00 is the last hour.
@@ -222,7 +225,8 @@ async def test_halves_alternate_from_tonight_to_the_end_of_the_data(hass: HomeAs
     assert [half["is_daytime"] for half in forecast] == [index % 2 == 1 for index in range(19)]
 
 
-async def test_a_night_half_takes_its_condition_from_02(hass: HomeAssistant, helsinki):
+@pytest.mark.usefixtures("helsinki")
+async def test_a_night_half_takes_its_condition_from_02(hass: HomeAssistant):
     rows = _hours("2026-10-15T15:00:00+00:00", 24)
     rows[8]["SmartSymbol"] = 177  # 2026-10-15T23:00Z is 02:00 in Helsinki
     forecast = twice_daily_forecast(rows, datetime.fromisoformat("2026-10-15T15:00:00+00:00"))
@@ -230,7 +234,8 @@ async def test_a_night_half_takes_its_condition_from_02(hass: HomeAssistant, hel
     assert forecast[0]["condition"] == "lightning-rainy"
 
 
-async def test_14_stays_14_over_the_change_from_summer_time(hass: HomeAssistant, helsinki):
+@pytest.mark.usefixtures("helsinki")
+async def test_14_stays_14_over_the_change_from_summer_time(hass: HomeAssistant):
     # Summer time ends on 2026-10-25, so on the 26th 14:00 in Helsinki is 12:00 UTC, not 11:00.
     rows = _hours("2026-10-24T00:00:00+00:00", 72)
     by_time = {row["time"]: row for row in rows}
@@ -243,7 +248,8 @@ async def test_14_stays_14_over_the_change_from_summer_time(hass: HomeAssistant,
     assert day["condition"] == "lightning-rainy"
 
 
-async def test_rain_counts_in_the_period_it_fell_in(hass: HomeAssistant, helsinki):
+@pytest.mark.usefixtures("helsinki")
+async def test_rain_counts_in_the_period_it_fell_in(hass: HomeAssistant):
     rows = _hours("2026-10-15T15:00:00+00:00", 36)
     for row in rows:
         row["Precipitation1h"] = 0
@@ -269,7 +275,7 @@ async def test_a_night_skipped_by_the_clocks_keeps_its_half(hass: HomeAssistant)
     ]
 
 
-async def test_the_entity_shows_the_hour_under_way(hass: HomeAssistant, monkeypatch, freezer, helsinki, caplog):
+async def test_the_entity_shows_the_hour_under_way(hass: HomeAssistant, monkeypatch, freezer, caplog):
     freezer.move_to(NOW)
     session = FakeSession()
     await _setup(hass, monkeypatch, session)
@@ -287,7 +293,8 @@ async def test_the_entity_shows_the_hour_under_way(hass: HomeAssistant, monkeypa
     assert "starttime=2026-10-15%2015:00:00" in session.urls[0]
 
 
-async def test_the_entity_serves_every_kind_of_forecast(hass: HomeAssistant, monkeypatch, freezer, helsinki):
+@pytest.mark.usefixtures("helsinki")
+async def test_the_entity_serves_every_kind_of_forecast(hass: HomeAssistant, monkeypatch, freezer):
     freezer.move_to(NOW)
     await _setup(hass, monkeypatch, FakeSession())
 
@@ -296,14 +303,14 @@ async def test_the_entity_serves_every_kind_of_forecast(hass: HomeAssistant, mon
     assert len(await _forecast(hass, "twice_daily")) == 19
 
 
-async def test_the_entity_is_unavailable_while_fmi_cannot_be_reached(hass: HomeAssistant, monkeypatch, freezer, helsinki):
+async def test_the_entity_is_unavailable_while_fmi_cannot_be_reached(hass: HomeAssistant, monkeypatch, freezer):
     freezer.move_to(NOW)
     await _setup(hass, monkeypatch, FakeSession(failing=True))
 
     assert hass.states.get(ENTITY).state == "unavailable"
 
 
-async def test_the_last_forecast_is_kept_for_a_while_when_fmi_fails(hass: HomeAssistant, monkeypatch, freezer, helsinki):
+async def test_the_last_forecast_is_kept_for_a_while_when_fmi_fails(hass: HomeAssistant, monkeypatch, freezer):
     freezer.move_to(NOW)
     session = FakeSession()
     entry = await _setup(hass, monkeypatch, session)
