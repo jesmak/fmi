@@ -277,9 +277,13 @@ class FMIWarningLevelSensor(CoordinatorEntity[FMIWarningsCoordinator], SensorEnt
     @property
     def extra_state_attributes(self) -> dict:
         now = dt_util.utcnow()
-        warnings = (
-            sorted(self.coordinator.data.warnings.values(), key=lambda warning: warning.onset or now) if self.coordinator.data else []
+        # A warning that has run out since the last read of the feed, or while an outage keeps the last read, is over.
+        current = (
+            [warning for warning in self.coordinator.data.warnings.values() if warning.expires is None or now < warning.expires]
+            if self.coordinator.data
+            else []
         )
+        warnings = sorted(current, key=lambda warning: warning.onset or now)
         return {
             **self._config_attributes,
             ATTR_ACTIVE_WARNINGS: sum(1 for warning in warnings if warning.is_active(now)),
