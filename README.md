@@ -382,22 +382,21 @@ itself, and the log says which line to add, change or remove.
 ### Card options
 
 The card has a visual editor. Add **FMI warnings** from the card picker and choose the place's warning level
-sensor. The options can also be written by hand, and `height_mode`, `height` and `max_height` only by hand. In a
-sections view the layout tab sets the card's height. They are for where there is no layout tab, such as a masonry or
-panel view, or a stack or other card the card is inside, even in a sections view.
+sensor. The options can also be written by hand, and `rows`, `height` and `hide_scrollbar` only by hand. In a sections
+view the layout tab sets the card's rows. `rows` and `height` are for where there is no layout tab, such as a masonry
+or panel view, or a stack or other card the card is inside, even in a sections view.
 
-| Name               | Type    | Description                                                                                                                                                                                                                                                                                                                | Default                                                                         |
-| ------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `type`             | string  | `custom:fmi-warnings-card`                                                                                                                                                                                                                                                                                                 | required                                                                        |
-| `entity`           | string  | A place's [warning level](#warning-level) sensor                                                                                                                                                                                                                                                                           | required                                                                        |
-| `title`            | string  | A title above the warnings                                                                                                                                                                                                                                                                                                 |                                                                                 |
-| `show_timeline`    | boolean | The timeline of today and the next two days above the rows                                                                                                                                                                                                                                                                 | `true`                                                                          |
-| `show_past`        | boolean | The last three warnings that have [ended or were cancelled](#warnings-that-have-ended) in 30 days, under the rows                                                                                                                                                                                                          | `true`                                                                          |
-| `height_mode`      | string  | How tall the card is. `auto` fits its content, `fixed` keeps it at `height`, `max` lets it grow up to `max_height`. In `fixed` and `max` the warnings scroll under the timeline. A height in grid rows, set in the layout tab of a sections view, is used instead                                                          | `fixed` when `height` is set, `max` when only `max_height` is, otherwise `auto` |
-| `height`           | number  | The card's height in pixels, for `fixed`                                                                                                                                                                                                                                                                                   |                                                                                 |
-| `max_height`       | number  | The card's greatest height in pixels, for `max`                                                                                                                                                                                                                                                                            |                                                                                 |
-| `row_step`         | string  | How the card rounds its height on automatic rows in a sections view, with `height_mode` `auto` or `max`. `full` rounds it up to whole rows, so the cards under it stay on the rows. `half` rounds it up to half rows, which saves space but can leave the cards under it half a row off the rows of the sections beside it | `full`                                                                          |
-| `scroll_indicator` | string  | How the warnings show that there are more when they scroll in a card held to a height. `both` fades the edges where the list runs on and shows a thin scrollbar, `fade` only fades the edges, `scrollbar` only shows the scrollbar                                                                                         | `both`                                                                          |
+| Name             | Type    | Description                                                                                                                                  | Default  |
+| ---------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `type`           | string  | `custom:fmi-warnings-card`                                                                                                                   | required |
+| `entity`         | string  | A place's [warning level](#warning-level) sensor                                                                                             | required |
+| `title`          | string  | A title above the warnings                                                                                                                   |          |
+| `show_timeline`  | boolean | The timeline of today and the next two days above the rows                                                                                   | `true`   |
+| `show_past`      | boolean | The last three warnings that have [ended or were cancelled](#warnings-that-have-ended) in 30 days, under the rows                            | `true`   |
+| `list_rows`      | number  | The greatest height of the warnings' list in rows of 64 pixels, past which it scrolls under the timeline, while the card follows its content | `4`      |
+| `rows`           | number  | Holds the card to that many rows of a sections view, a row being 64 pixels less the last one's 8. At least 3, or 2 without the timeline      |          |
+| `height`         | number  | Holds the card to that many pixels, for a dashboard fitted by the pixel. At least 184, or 120 without the timeline. `rows` wins over it      |          |
+| `hide_scrollbar` | boolean | Hides the list's scrollbar. Its edge still fades where there is more                                                                         | `false`  |
 
 ### The rows
 
@@ -449,27 +448,27 @@ version. They can be left out with `show_past: false`.
 
 ### Sizes
 
-The card fills a section by default and can be made as narrow as three quarters of one. On automatic rows in a sections
-view, it ends on whole rows, or on half rows with `row_step: half`. Any room left over goes under the title, or above the
-warnings without one. With no warnings in force, the line saying so stays right under the title and the room goes
-under it. With `max_height`, it grows the same way up to that height rounded down to its rows, so it stays
-on the rows when it reaches it too. On a card narrower than 434 px the timeline's bars show their icons only. A row's time moves under
-its name whenever the two don't fit side by side, and a name too long for its line is cut short until the row is opened:
+The card fills a section by default and can be made as narrow as three quarters of one. It follows its content, with
+the warnings' list up to `list_rows` rows tall, past which the list scrolls under the timeline. On automatic rows in a
+sections view it ends on whole rows, so the cards under it stay on the rows, and the room left over is at its end, or in
+the list when it scrolls. A row opening or shutting takes the card with it. On a card narrower than 434 px the
+timeline's bars show their icons only. A row's time moves under its name whenever the two don't fit side by side, and a
+name too long for its line is cut short until the row is opened:
 
 <p>
 <img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-narrow-light.png#gh-light-mode-only" width="250" alt="The three weather warnings on a narrow card, the timeline's bars with icons only, each row's name cut short and its time under it">
 <img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-narrow-dark.png#gh-dark-mode-only" width="250" alt="The three weather warnings on a narrow card, the timeline's bars with icons only, each row's name cut short and its time under it">
 </p>
 
-When the card is held to a height, by `height_mode` or by a fixed number of rows in a sections view, the title and the
-timeline stay in place and only the warnings scroll. The timeline keeps the height of one lane, so overlapping warnings
-share it: two lanes are thinner bars with an icon, more are thin bars without one. The title keeps to one line, cut
-short with its whole text as a tooltip. The card never gets lower than the title, the timeline and a warning's first
-line need, with the rest of a warning that takes more lines scrolling:
+When the card is held to rows, in the layout tab of a sections view or by `rows`, or to a `height`, it is that tall
+whatever it shows, and the list has the room left under the title and the timeline. When that room is too little for
+all the warnings, the timeline keeps the height of one lane, so overlapping warnings share it. Two lanes are thinner
+bars with an icon, more are thin bars without one. The title keeps to one line, cut short with its whole text as a tooltip. The card never gets lower than the title, the
+timeline and a warning's first line need, with the rest of a warning that takes more lines scrolling:
 
 <p>
-<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-max-height-light.png#gh-light-mode-only" width="510" alt="The three weather warnings on a card held to a lower height, the timeline in place above them and the last row fading out at the bottom, where the warnings scroll">
-<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-max-height-dark.png#gh-dark-mode-only" width="510" alt="The three weather warnings on a card held to a lower height, the timeline in place above them and the last row fading out at the bottom, where the warnings scroll">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-held-light.png#gh-light-mode-only" width="510" alt="The three weather warnings on a card held to a lower height, the timeline in place above them and the last row fading out at the bottom, where the warnings scroll">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-held-dark.png#gh-dark-mode-only" width="510" alt="The three weather warnings on a card held to a lower height, the timeline in place above them and the last row fading out at the bottom, where the warnings scroll">
 </p>
 
 ### Colours
@@ -576,6 +575,23 @@ separate repository has been removed. If you installed it, remove it in the Mark
 and check that its resource (`/local/community/fmi-warnings-card/…`) is gone from Settings › Dashboards › Resources. Until
 it is, the log warns about it at every start. Your dashboards need no changes, as the card's type stays
 `custom:fmi-warnings-card`.
+
+## Upgrading the warnings card from 4.3
+
+A card with `height_mode`, `max_height`, `row_step` or `scroll_indicator` shows an error that names them until they
+are removed.
+
+- **`height_mode: max` with `max_height`** becomes `list_rows`, the list's greatest height in rows of 64 pixels. The
+  card still follows its content.
+- **`height_mode: fixed` with `height`** keeps its `height`, from 184 pixels up, once `height_mode` is removed. Rows in
+  the layout tab of a sections view, or `rows` elsewhere, do the same in whole rows, where a row is 64 pixels less the
+  last one's 8. A card that had `height: 312` is as tall with `rows: 5`.
+- **`row_step`** has nothing in its place. The card ends on whole rows.
+- **`scroll_indicator: fade`** becomes `hide_scrollbar: true`. The other two values have nothing in their place, as the
+  list now always fades its edge and shows its scrollbar.
+
+On automatic rows in a sections view, the room left over at the end of a whole row is now at the card's end instead
+of under its title.
 
 ## Upgrading from 3.x
 

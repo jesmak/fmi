@@ -1,6 +1,5 @@
-import type { ScrollIndicatorConfig } from "./fade";
 import type { LovelaceCardConfig } from "./hass";
-import type { RowStepConfig } from "./rows";
+import type { SizeConfig } from "./list-size";
 
 /** One warning in the `warnings` attribute of the fmi integration's warning level sensor. */
 export interface Warning {
@@ -22,10 +21,12 @@ export interface Warning {
     parameters?: Record<string, unknown>;
 }
 
-export interface FmiWarningsCardConfig extends LovelaceCardConfig, RowStepConfig, ScrollIndicatorConfig {
+export interface FmiWarningsCardConfig extends LovelaceCardConfig, SizeConfig {
     entity: string;
     title?: string;
     show_timeline?: boolean;
     /** The last few warnings that have ended or were cancelled, under those in force. On unless false. */
     show_past?: boolean;
+    /** Hides the list's scrollbar, its edge still fading where there is more. */
+    hide_scrollbar?: boolean;
 }

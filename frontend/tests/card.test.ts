@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/fmi-warnings-card";
 import type { FmiWarningsCard } from "../src/fmi-warnings-card";
 import type { HomeAssistant } from "../src/hass";
-import { browserLanguage, translate } from "../src/localize/localize";
 import type { Warning } from "../src/types";
 
 const ENTITY = "sensor.fmi_example_warning_level";
@@ -194,17 +193,6 @@ describe("fmi-warnings-card", () => {
         expect(element.shadowRoot!.querySelectorAll(".expander:not([inert])").length).toBe(1);
     });
 
-    it("counts the timeline in its size for a masonry view only when it is drawn", async () => {
-        expect((await card(hass("orange", [WIND]))).getCardSize()).toBe(3);
-        expect((await card(hass("orange", [WIND]), { entity: ENTITY, max_height: 600 })).getCardSize()).toBe(3);
-        // A limit below the minimum, 120 px, is raised to it.
-        expect((await card(hass("orange", [WIND]), { entity: ENTITY, max_height: 100 })).getCardSize()).toBe(2);
-        expect((await card(hass("orange", [WIND]), { entity: ENTITY, height: 400 })).getCardSize()).toBe(8);
-        expect((await card(hass("orange", [WIND]), { entity: ENTITY, show_timeline: false })).getCardSize()).toBe(1);
-        const far = { ...PEDESTRIANS, onset: "2026-10-23T06:00:00+03:00", expires: "2026-10-23T12:00:00+03:00" };
-        expect((await card(hass("none", [far]))).getCardSize()).toBe(1);
-    });
-
     it("opens only the warning tapped when another is alike in type, level and start, even in its areas", async () => {
         const twin = { ...WIND, id: "urn:oid:fmi.example.4", description: "Toinen merialue." };
         const element = await card(hass("orange", [WIND, twin]));
@@ -263,36 +251,12 @@ describe("fmi-warnings-card", () => {
     });
 
     it.each([
-        ["its content", undefined, {}, ""],
-        ["a fixed height", undefined, { height_mode: "fixed", height: 240, max_height: 300 }, "height: 240px"],
-        ["a maximum height", undefined, { max_height: 300 }, "max-height: 300px"],
-        ["grid rows in a sections view, over its mode", "grid", { height: 240, grid_options: { rows: 6 } }, "height: 100%"],
-        [
-            "its mode rounded down to the rows when the grid rows are automatic",
-            "grid",
-            { max_height: 300, grid_options: { rows: "auto" } },
-            "max-height: 248px",
-        ],
-    ])("sizes itself by %s", async (_name, layout, extra, style) => {
-        const element = await card(hass("orange", [WIND]), { entity: ENTITY, ...extra }, layout);
-        expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style") ?? "").toBe(style);
-    });
-
-    it.each([
         ["held to a height", undefined, { height: 240 }, ["fade-bottom"]],
-        ["held up to a limit", undefined, { max_height: 300 }, ["fade-bottom"]],
         ["held by rows in a sections view", "grid", { grid_options: { rows: 4 } }, ["fade-bottom"]],
-        [
-            "held to a height with automatic rows in a sections view",
-            "grid",
-            { height: 240, grid_options: { rows: "auto" } },
-            ["fade-bottom"],
-        ],
         ["held by the older layout options' rows in a sections view", "grid", { layout_options: { grid_rows: 4 } }, ["fade-bottom"]],
-        ["never in auto", undefined, {}, []],
-        ["never in auto with automatic rows in a sections view", "grid", { grid_options: { rows: "auto" } }, []],
-        ["never by grid rows outside a sections view", undefined, { grid_options: { rows: 4 } }, []],
-    ])("fades the bottom edge of a body that runs past it when %s", async (_name, layout, extra, expected) => {
+        ["following its content up to its list's rows", undefined, {}, ["fade-bottom"]],
+        ["following its content in a sections view", "grid", { grid_options: { rows: "auto" } }, ["fade-bottom"]],
+    ])("fades the bottom edge of a list that runs past it when %s", async (_name, layout, extra, expected) => {
         const element = await card(hass("orange", [WIND, PEDESTRIANS]), { entity: ENTITY, ...extra }, layout);
         const body = element.shadowRoot!.querySelector<HTMLElement>(".body")!;
         Object.defineProperty(body, "scrollHeight", { value: 600, configurable: true });
@@ -302,52 +266,44 @@ describe("fmi-warnings-card", () => {
         expect(["fade-top", "fade-bottom"].filter((name) => body.classList.contains(name))).toEqual(expected);
     });
 
-    it("lets go of the body's fade when the card goes from held to auto, and fades it again when held again", async () => {
-        const element = await card(hass("orange", [WIND, PEDESTRIANS]), { entity: ENTITY, height: 240 });
-        // Held and in auto the body is drawn in another place, so each is a body of its own, made to run past its view.
-        async function fades(): Promise<string[]> {
-            const body = element.shadowRoot!.querySelector<HTMLElement>(".body")!;
-            Object.defineProperty(body, "scrollHeight", { value: 600, configurable: true });
-            Object.defineProperty(body, "clientHeight", { value: 200, configurable: true });
-            element.requestUpdate();
-            await element.updateComplete;
-            return [...body.classList].filter((name) => name.startsWith("fade"));
+    it("hides the list's scrollbar only when asked to, leaving the fade", async () => {
+        for (const [hide, hidden] of [
+            [undefined, false],
+            [true, true],
+        ] as const) {
+            const element = await card(hass("orange", [WIND]), { entity: ENTITY, hide_scrollbar: hide });
+            const body = element.shadowRoot!.querySelector(".body")!;
+            expect([body.classList.contains("fades"), body.classList.contains("scroll-hidden")]).toEqual([true, hidden]);
         }
-        const held = element.shadowRoot!.querySelector<HTMLElement>(".body")!;
-        expect(await fades()).toEqual(["fades", "fade-bottom"]);
-        element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY } as never);
-        await element.updateComplete;
-        expect(await fades()).toEqual([]);
-        expect([...held.classList].filter((name) => name.startsWith("fade"))).toEqual([]);
-        element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY, height: 240 } as never);
-        await element.updateComplete;
-        expect(await fades()).toEqual(["fades", "fade-bottom"]);
     });
 
     it("is held by its rows once moved into a sections view, even when another entity's change comes with it", async () => {
         const state = hass("orange", [WIND]);
         const element = await card(state, { entity: ENTITY, grid_options: { rows: 4 } });
-        expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style") ?? "").toBe("");
+        expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")).toBe("--list: 256px");
         element.layout = "grid";
         element.hass = { ...state, states: { ...state.states, "sensor.other": { ...state.states["sensor.other"]!, state: "2" } } };
         await element.updateComplete;
         expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")).toBe("height: 100%");
     });
 
-    // 24 px of padding and border, and on the half-row step a title of 32, a timeline of one lane of 64 and a row of 32.
-    it.each([
-        ["the default", {}, 2],
-        ["a title", { title: "Varoitukset" }, 3],
-        ["no timeline", { show_timeline: false }, 1],
-        ["a title and no timeline", { title: "Varoitukset", show_timeline: false }, 2],
-    ])("keeps to its minimum height in a sections view with %s", async (_name, extra, rows) => {
-        const options = (await card(hass("orange", [WIND]), { entity: ENTITY, ...extra })).getGridOptions();
-        expect(options).toMatchObject({ columns: 12, rows: "auto", min_columns: 9, min_rows: rows });
+    it("has no title when it is only spaces", async () => {
+        const element = await card(hass("orange", [WIND]), { entity: ENTITY, title: "   " });
+        expect(element.shadowRoot!.querySelector(".card-title")).toBeNull();
     });
 
-    it("raises a fixed height below its minimum to the minimum", async () => {
-        const element = await card(hass("orange", [WIND]), { entity: ENTITY, height: 100 });
-        expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")).toBe("height: 120px");
+    it("says from when a warning has no end, and now when it has no start", async () => {
+        const open = { ...WIND, expires: null };
+        const unstarted = { ...PEDESTRIANS, onset: null };
+        const root = (await card(hass("orange", [open, unstarted]))).shadowRoot!;
+        expect([...root.querySelectorAll(".row .time")].map(text)).toEqual(["nyt – ti 12.00", "nyt alkaen"]);
+    });
+
+    it("draws a type it doesn't know with a general icon, its bar named by the warning itself", async () => {
+        const ash = { ...WIND, type: "volcanicAsh", event: "Tuhkavaroitus" };
+        const root = (await card(hass("orange", [ash]))).shadowRoot!;
+        expect(root.querySelector(".summary > ha-icon")!.getAttribute("icon")).toBe("mdi:alert-outline");
+        expect(text(root.querySelector(".bar .label"))).toBe("Tuhkavaroitus");
     });
 
     it("puts the title and the timeline's band ahead of the body when held, and only the rows in it", async () => {
@@ -396,38 +352,11 @@ describe("fmi-warnings-card", () => {
         expect(() => element.setConfig({ type: "custom:fmi-warnings-card" } as never)).toThrow();
     });
 
-    it("refuses a height that isn't a positive number of pixels, and an unknown height mode", () => {
-        const element = document.createElement("fmi-warnings-card") as FmiWarningsCard;
-        const config = (extra: Record<string, unknown>) => ({ type: "custom:fmi-warnings-card", entity: ENTITY, ...extra }) as never;
-        const error = translate(browserLanguage(), "common.invalid_height");
-        for (const value of ["300px", 0, -10]) {
-            expect(() => element.setConfig(config({ max_height: value }))).toThrow(error);
-            expect(() => element.setConfig(config({ height: value }))).toThrow(error);
-        }
-        expect(() => element.setConfig(config({ height_mode: "tall" }))).toThrow(error);
-        expect(() => element.setConfig(config({ height_mode: "fixed", height: 240, max_height: 300 }))).not.toThrow();
-        // Left empty in YAML, each is unset.
-        expect(() => element.setConfig(config({ height_mode: null, height: null, max_height: null }))).not.toThrow();
-    });
-
-    it("refuses a rounding other than whole or half rows", () => {
-        const element = document.createElement("fmi-warnings-card") as FmiWarningsCard;
-        const config = (row_step: unknown) => ({ type: "custom:fmi-warnings-card", entity: ENTITY, row_step }) as never;
-        const error = translate(browserLanguage(), "common.invalid_row_step");
-        expect(() => element.setConfig(config("quarter"))).toThrow(error);
-        for (const row_step of [undefined, null, "full", "half"]) {
-            expect(() => element.setConfig(config(row_step))).not.toThrow();
-        }
-    });
-
     it("carries the whole title and each warning's name as a tooltip, as either may be cut short", async () => {
         const element = await card(hass("orange", [WIND, PEDESTRIANS]), { entity: ENTITY, title: "Varoitukset", height: 300 });
         const root = element.shadowRoot!;
-        expect(root.querySelector("ha-card")!.classList.contains("held")).toBe(true);
         expect(root.querySelector(".card-title")!.getAttribute("title")).toBe("Varoitukset");
         expect([...root.querySelectorAll(".name")].map((name) => name.getAttribute("title"))).toEqual([WIND.event, PEDESTRIANS.event]);
-        const free = await card(hass("orange", [WIND]), { entity: ENTITY });
-        expect(free.shadowRoot!.querySelector("ha-card")!.classList.contains("held")).toBe(false);
     });
 
     it("follows a row's slide with its height, from the tap to the slide's end", async () => {
@@ -544,7 +473,7 @@ describe("fmi-warnings-card", () => {
     });
 });
 
-describe("the editor's rounding and scroll indicator", () => {
+describe("the editor", () => {
     type Form = HTMLElement & { data: Record<string, unknown>; schema: Array<{ name: string }> };
 
     async function editor(config: Record<string, unknown>): Promise<{ form: Form; saved: unknown[] }> {
@@ -558,45 +487,38 @@ describe("the editor's rounding and scroll indicator", () => {
         return { form: element.shadowRoot!.querySelector<Form>("ha-form")!, saved };
     }
 
-    it("offers the rounding before the scroll indicator while the card fits its content, the height mode being set in YAML only, and only half rows are saved", async () => {
+    afterEach(() => {
+        document.body.innerHTML = "";
+    });
+
+    it("offers the list's rows last while the card follows its content, leaving the default out of the configuration", async () => {
         const { form, saved } = await editor({});
         const names = form.schema.map((entry) => entry.name);
-        expect(names.slice(-2)).toEqual(["row_step", "scroll_indicator"]);
-        expect(names.filter((name) => name.includes("height"))).toEqual([]);
-        expect(form.data).toMatchObject({ row_step: "full" });
-        for (const row_step of ["half", "full"]) {
-            form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, row_step } } }));
+        expect(names.at(-1)).toBe("list_rows");
+        expect(names.filter((name) => ["rows", "height", "hide_scrollbar"].includes(name))).toEqual([]);
+        expect(form.data).toMatchObject({ list_rows: 4 });
+        for (const list_rows of [6, 4]) {
+            form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, list_rows } } }));
         }
         expect(saved).toEqual([
-            { type: "custom:fmi-warnings-card", entity: ENTITY, row_step: "half" },
+            { type: "custom:fmi-warnings-card", entity: ENTITY, list_rows: 6 },
             { type: "custom:fmi-warnings-card", entity: ENTITY },
         ]);
     });
 
-    it("offers the rounding for a card that grows up to a limit, which keeps its limit", async () => {
-        const { form, saved } = await editor({ max_height: 400 });
-        expect(form.schema.map((entry) => entry.name)).toContain("row_step");
-        form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, row_step: "half" } } }));
-        expect(saved).toEqual([{ type: "custom:fmi-warnings-card", entity: ENTITY, max_height: 400, row_step: "half" }]);
+    it.each([
+        ["rows in the layout tab", { grid_options: { rows: 5 } }],
+        ["its own rows", { rows: 5 }],
+        ["a height", { height: 300 }],
+    ])("doesn't offer them for a card held by %s, which gives its list the room there is", async (_name, extra) => {
+        const { form } = await editor(extra);
+        expect(form.schema.map((entry) => entry.name)).not.toContain("list_rows");
     });
 
-    it("neither offers nor saves the rounding for a card held to a height", async () => {
-        const { form, saved } = await editor({ height: 300 });
-        expect(form.schema.map((entry) => entry.name)).not.toContain("row_step");
-        form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, row_step: "half" } } }));
-        expect(saved).toEqual([{ type: "custom:fmi-warnings-card", entity: ENTITY, height: 300 }]);
-    });
-
-    it("leaves the default scroll indicator out of the configuration, and keeps another", async () => {
+    it("leaves a title of only spaces out of the configuration", async () => {
         const { form, saved } = await editor({});
-        expect(form.data).toMatchObject({ scroll_indicator: "both" });
-        for (const scroll_indicator of ["fade", "both"]) {
-            form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, scroll_indicator } } }));
-        }
-        expect(saved).toEqual([
-            { type: "custom:fmi-warnings-card", entity: ENTITY, scroll_indicator: "fade" },
-            { type: "custom:fmi-warnings-card", entity: ENTITY },
-        ]);
+        form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, title: "   " } } }));
+        expect(saved).toEqual([{ type: "custom:fmi-warnings-card", entity: ENTITY }]);
     });
 });
 
@@ -696,7 +618,7 @@ describe("the warnings that have ended", () => {
         const element = await card(withHistory(hass("orange", [WIND]), [ENDED]));
         await settled(element);
         const rows = [...element.shadowRoot!.querySelectorAll(".row")];
-        expect(rows.map((row) => row.closest(".rows")!.classList.contains("past"))).toEqual([false, true]);
+        expect(rows.map((row) => row.closest(".past") !== null)).toEqual([false, true]);
     });
 
     it("isn't read at all when turned off", async () => {
@@ -853,6 +775,17 @@ describe("a held card", () => {
         await element.updateComplete;
         expect(root.querySelector(".overlay")).toBeNull();
         expect(root.querySelector(".body")!.hasAttribute("inert")).toBe(false);
+    });
+
+    it("gives the focus to the rows when the warning open over it goes", async () => {
+        const element = await card(hass("orange", [WIND, PEDESTRIANS]), { entity: ENTITY, height: 248 });
+        const root = element.shadowRoot!;
+        root.querySelectorAll<HTMLButtonElement>(".summary")[1].click();
+        await element.updateComplete;
+        expect(root.activeElement).toBe(root.querySelector(".overlay .close"));
+        element.hass = hass("orange", [WIND]);
+        await element.updateComplete;
+        expect(root.activeElement).toBe(root.querySelector(".summary"));
     });
 
     it("opens a warning over itself from its bar too, and closes it from its button", async () => {

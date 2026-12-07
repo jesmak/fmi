@@ -705,7 +705,6 @@ var c4 = e5(class extends i5 {
 
 // src/const.ts
 var CARD_VERSION = "4.4.0";
-var DEFAULT_SCROLL_INDICATOR = "both";
 var TICK_MS = 6e4;
 var TIMELINE_DAYS = 3;
 var PAST_COUNT = 3;
@@ -734,164 +733,68 @@ var TYPE_ICONS = {
 };
 var FALLBACK_ICON = "mdi:alert-outline";
 
-// src/fade.ts
-var SCROLL_INDICATORS = ["both", "fade", "scrollbar"];
-function validScrollIndicator(config) {
-  return config.scroll_indicator === void 0 || config.scroll_indicator === null || SCROLL_INDICATORS.includes(config.scroll_indicator);
+// src/list-size.ts
+var ROW_PX = 56;
+var ROW_GAP_PX = 8;
+var DEFAULT_LIST_ROWS = 4;
+var REMOVED_OPTIONS = ["height_mode", "max_height", "row_step", "scroll_indicator"];
+function removedOptions(config) {
+  return REMOVED_OPTIONS.filter((name) => name in config);
 }
-function scrollIndicator(config, fallback) {
-  return config.scroll_indicator ?? fallback;
+function rowsHeight(rows) {
+  return rows * (ROW_PX + ROW_GAP_PX) - ROW_GAP_PX;
 }
-function scrollIndicatorSchema(text) {
-  return [
-    {
-      name: "scroll_indicator",
-      selector: {
-        select: {
-          mode: "dropdown",
-          options: SCROLL_INDICATORS.map((value) => ({ value, label: text(`editor.scroll_indicator_${value}`) }))
-        }
-      }
-    }
-  ];
+function rowsOf(height) {
+  return Math.max(1, Math.ceil((height + ROW_GAP_PX) / (ROW_PX + ROW_GAP_PX)));
 }
-function scrollIndicatorData(config, fallback) {
-  return { ...config, scroll_indicator: scrollIndicator(config, fallback) };
+function validRows(config, minRows2) {
+  const rows = config.rows;
+  return rows === void 0 || rows === null || Number.isInteger(rows) && rows >= minRows2;
 }
-function tidyScrollIndicator(config, fallback) {
-  const tidied = { ...config };
-  if (scrollIndicator(tidied, fallback) === fallback) {
-    delete tidied.scroll_indicator;
-  }
-  return tidied;
+function validHeight(config, minRows2) {
+  const height = config.height;
+  return height === void 0 || height === null || typeof height === "number" && height >= rowsHeight(minRows2);
 }
-var fadeStyles = i`
-    .fades {
-        --fade-length: min(24px, 25%);
-        scroll-padding-block: calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)) var(--fade-length, 24px);
-    }
-
-    .fade-top {
-        mask-image:
-            linear-gradient(
-                to bottom,
-                #000 var(--fade-top-offset, 0px),
-                transparent var(--fade-top-offset, 0px),
-                #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px))
-            ),
-            linear-gradient(#000, #000);
-    }
-
-    .fade-bottom {
-        mask-image: linear-gradient(to top, transparent, #000 var(--fade-length, 24px)), linear-gradient(#000, #000);
-    }
-
-    .fade-top.fade-bottom {
-        mask-image:
-            linear-gradient(
-                to bottom,
-                #000 var(--fade-top-offset, 0px),
-                transparent var(--fade-top-offset, 0px),
-                #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)),
-                #000 calc(100% - var(--fade-length, 24px)),
-                transparent
-            ),
-            linear-gradient(#000, #000);
-    }
-
-    /*
-     * The fade stops short of the part's own scrollbar, which a second layer keeps whole. --look-bar is what the bar
-     * takes, from look.ts, and nothing in a card without it.
-     */
-    .fade-top,
-    .fade-bottom {
-        mask-size:
-            calc(100% - var(--look-bar, 0px)) 100%,
-            var(--look-bar, 0px) 100%;
-        mask-position:
-            0 0,
-            100% 0;
-        mask-repeat: no-repeat;
-    }
-
-    /* Over the card's own scrollbar style, whatever its selector. */
-    .scroll-hidden {
-        scrollbar-width: none !important;
-    }
-
-    .scroll-hidden::-webkit-scrollbar {
-        display: none;
-    }
-`;
-function markFade(part) {
-  const hidden = part.scrollHeight - part.clientHeight;
-  part.classList.toggle("fade-top", hidden > 1 && part.scrollTop > 1);
-  part.classList.toggle("fade-bottom", hidden > 1 && hidden - part.scrollTop > 1);
+function validListRows(config) {
+  const rows = config.list_rows;
+  return rows === void 0 || rows === null || Number.isInteger(rows) && rows >= 1;
 }
-var onScroll = (event) => markFade(event.currentTarget);
-var ScrollFade = class {
-  constructor(host, parts, indicator) {
-    this.host = host;
-    this.parts = parts;
-    this.indicator = indicator;
-    /** Each followed part with the children whose size it watches. */
-    this.followed = /* @__PURE__ */ new Map();
-    this.resized = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver((entries) => {
-      for (const { target } of entries) {
-        const part = this.followed.has(target) ? target : target.parentElement;
-        if (part && this.followed.has(part)) {
-          markFade(part);
-        }
-      }
-    });
-    host.addController(this);
+function layoutRows(config) {
+  return config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
+}
+function wholeRows(height) {
+  return rowsHeight(rowsOf(height));
+}
+function listHeight(config) {
+  return (config.list_rows ?? DEFAULT_LIST_ROWS) * (ROW_PX + ROW_GAP_PX);
+}
+function ownHeight(config) {
+  if (typeof config.rows === "number") {
+    return rowsHeight(config.rows);
   }
-  hostConnected() {
-    if (this.host.hasUpdated) {
-      this.follow();
-    }
+  return typeof config.height === "number" ? config.height : void 0;
+}
+function gridRows(config) {
+  const height = ownHeight(config);
+  return height === void 0 ? void 0 : rowsOf(height);
+}
+function heightStyle(config, layout) {
+  if (layout === "grid" && typeof layoutRows(config) === "number") {
+    return "height: 100%";
   }
-  hostUpdated() {
-    if (this.host.isConnected) {
-      this.follow();
-    }
-  }
-  hostDisconnected() {
-    for (const part of [...this.followed.keys()]) {
-      this.forget(part);
-    }
-  }
-  follow() {
-    const indicator = this.indicator();
-    const now = new Set(indicator === "scrollbar" ? [] : this.parts());
-    for (const part of [...this.followed.keys()]) {
-      if (!now.has(part)) {
-        this.forget(part);
-      }
-    }
-    for (const part of now) {
-      if (!this.followed.has(part)) {
-        part.addEventListener("scroll", onScroll, { passive: true });
-        this.resized?.observe(part);
-      }
-      part.classList.add("fades");
-      part.classList.toggle("scroll-hidden", indicator === "fade");
-      const before = this.followed.get(part) ?? [];
-      const children = [...part.children];
-      before.filter((child) => !children.includes(child)).forEach((child) => this.resized?.unobserve(child));
-      children.filter((child) => !before.includes(child)).forEach((child) => this.resized?.observe(child));
-      this.followed.set(part, children);
-      markFade(part);
-    }
-  }
-  forget(part) {
-    this.followed.get(part)?.forEach((child) => this.resized?.unobserve(child));
-    this.followed.delete(part);
-    part.removeEventListener("scroll", onScroll);
-    this.resized?.unobserve(part);
-    part.classList.remove("fades", "fade-top", "fade-bottom", "scroll-hidden");
-  }
-};
+  const height = ownHeight(config);
+  return height === void 0 ? "" : `height: ${height}px`;
+}
+function cardSize(config, rest = 2) {
+  const set = layoutRows(config);
+  const held = typeof set === "number" ? rowsHeight(set) : ownHeight(config);
+  return Math.ceil((held ?? wholeRows(listHeight(config) + rest * (ROW_PX + ROW_GAP_PX))) / 50);
+}
+function filledHeights(rest, list, most) {
+  const content = rest + Math.min(list, most);
+  const card = wholeRows(content - 0.01);
+  return list > most ? { card, list: most + card - content } : { card };
+}
 
 // src/localize/languages/en.json
 var en_default = {
@@ -899,9 +802,11 @@ var en_default = {
     name: "FMI warnings",
     description: "The Finnish Meteorological Institute's weather and sea warnings for a chosen place",
     invalid_configuration: "Invalid configuration. Choose a warnings sensor of the fmi integration.",
-    invalid_height: "Invalid height. height and max_height must be positive numbers of pixels, and height_mode auto, fixed or max.",
-    invalid_row_step: "Invalid rounding. row_step must be full or half.",
-    invalid_scroll_indicator: "Invalid scroll_indicator. It must be both, fade or scrollbar.",
+    removed_options: "These options are no longer in use, {options}. Remove them. The README's section on upgrading tells more.",
+    invalid_rows: "Invalid rows. It must be a whole number of at least {min}.",
+    invalid_height: "Invalid height. It must be a number of pixels, at least {min}.",
+    invalid_list_rows: "Invalid list_rows. It must be a whole number of at least 1.",
+    invalid_hide_scrollbar: "Invalid hide_scrollbar. It must be true or false.",
     no_entity: "Entity {entity} not found",
     not_warnings: "{entity} is not a warnings sensor of the fmi integration",
     unavailable: "The warnings are not available right now",
@@ -945,15 +850,8 @@ var en_default = {
     show_timeline_helper: "Today and the next two days, a bar for each warning",
     show_past: "Show ended warnings",
     show_past_helper: "The last three warnings that ended or were cancelled in 30 days",
-    row_step: "Rounding in a sections view",
-    row_step_helper: "With automatic row height, the card's height is rounded up to whole rows, or to half rows to save space.",
-    row_step_full: "Whole rows",
-    row_step_half: "Half rows",
-    scroll_indicator: "Scrolling",
-    scroll_indicator_helper: "Shown when the card's height is limited and its content doesn't all fit",
-    scroll_indicator_both: "Faded edge and scrollbar",
-    scroll_indicator_fade: "Faded edge",
-    scroll_indicator_scrollbar: "Scrollbar"
+    list_rows: "Greatest height of the list, in rows",
+    list_rows_helper: "The rows are those of a sections view. Meant for a card whose height adjusts by itself. With this you can limit how tall the card gets."
   }
 };
 
@@ -963,9 +861,11 @@ var fi_default = {
     name: "FMI-varoitukset",
     description: "Ilmatieteen laitoksen s\xE4\xE4- ja merivaroitukset valitulle paikalle",
     invalid_configuration: "Virheellinen konfiguraatio. Valitse fmi-integraation varoitusanturi.",
-    invalid_height: "Virheellinen korkeus. Korkeuksien (height ja max_height) on oltava positiivisia lukuja pikselein\xE4, ja korkeustilan (height_mode) auto, fixed tai max.",
-    invalid_row_step: "Virheellinen py\xF6ristys. Py\xF6ristyksen (row_step) on oltava full tai half.",
-    invalid_scroll_indicator: "Virheellinen scroll_indicator. Sen on oltava both, fade tai scrollbar.",
+    removed_options: "N\xE4m\xE4 asetukset eiv\xE4t ole en\xE4\xE4 k\xE4yt\xF6ss\xE4, {options}. Poista ne. Lis\xE4tietoja README:n p\xE4ivitysosiosta.",
+    invalid_rows: "Virheellinen rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n {min}.",
+    invalid_height: "Virheellinen height. Sen on oltava luku pikselein\xE4, v\xE4hint\xE4\xE4n {min}.",
+    invalid_list_rows: "Virheellinen list_rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n 1.",
+    invalid_hide_scrollbar: "Virheellinen hide_scrollbar. Sen on oltava true tai false.",
     no_entity: "Entiteetti\xE4 {entity} ei l\xF6ydy",
     not_warnings: "{entity} ei ole fmi-integraation varoitusanturi",
     unavailable: "Varoitukset eiv\xE4t ole juuri nyt saatavilla",
@@ -1009,15 +909,8 @@ var fi_default = {
     show_timeline_helper: "T\xE4m\xE4 p\xE4iv\xE4 ja kaksi seuraavaa, palkki kullekin varoitukselle",
     show_past: "N\xE4yt\xE4 p\xE4\xE4ttyneet",
     show_past_helper: "Kolme viimeisint\xE4 p\xE4\xE4ttynytt\xE4 tai peruttua varoitusta 30 p\xE4iv\xE4n ajalta",
-    row_step: "Py\xF6ristys osioihin jaetussa n\xE4kym\xE4ss\xE4",
-    row_step_helper: "Automaattisella rivikorkeudella kortin korkeus py\xF6ristet\xE4\xE4n yl\xF6sp\xE4in kokonaisiin riveihin, tai tilan s\xE4\xE4st\xE4miseksi puolikkaisiin riveihin.",
-    row_step_full: "Kokonaisiin riveihin",
-    row_step_half: "Puolikkaisiin riveihin",
-    scroll_indicator: "Vieritys",
-    scroll_indicator_helper: "N\xE4kyy, kun kortin korkeus on rajattu eik\xE4 koko sis\xE4lt\xF6 mahdu siihen",
-    scroll_indicator_both: "H\xE4ivytetty reuna ja vierityspalkki",
-    scroll_indicator_fade: "H\xE4ivytetty reuna",
-    scroll_indicator_scrollbar: "Vierityspalkki"
+    list_rows: "Listan suurin korkeus rivein\xE4",
+    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivik\xE4sitett\xE4. Tarkoitettu k\xE4ytett\xE4v\xE4ksi, kun kortin korkeus s\xE4\xE4tyy automaattisesti. T\xE4ll\xE4 asetuksella voit rajoittaa kortin enimm\xE4iskorkeutta."
   }
 };
 
@@ -1053,109 +946,6 @@ function read(table, key) {
 }
 function browserLanguage() {
   return document.documentElement.lang || navigator.language || "en";
-}
-
-// src/height.ts
-var HEIGHT_MODES = ["auto", "fixed", "max"];
-var pixels = (value) => value == null || typeof value === "number" && Number.isFinite(value) && value > 0;
-function validHeight(config) {
-  return (config.height_mode == null || HEIGHT_MODES.includes(config.height_mode)) && pixels(config.height) && pixels(config.max_height);
-}
-function heightMode(config) {
-  return config.height_mode ?? (config.height ? "fixed" : config.max_height ? "max" : "auto");
-}
-var ROW_HEIGHT = 56;
-var ROW_GAP = 8;
-function heightStyle(config, layout, minimum = 0) {
-  const rows = config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
-  if (layout === "grid" && typeof rows === "number") {
-    return "height: 100%";
-  }
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return `height: ${Math.max(config.height, minimum)}px`;
-  }
-  return mode === "max" && config.max_height ? `max-height: ${Math.max(config.max_height, minimum)}px` : "";
-}
-function gridMinRows(minimum) {
-  return Math.max(1, Math.ceil((minimum + ROW_GAP) / (ROW_HEIGHT + ROW_GAP)));
-}
-function heightCardSize(config, content, minimum = 0) {
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return Math.max(1, Math.round(Math.max(config.height, minimum) / 50));
-  }
-  return mode === "max" && config.max_height ? Math.max(1, Math.min(content, Math.round(Math.max(config.max_height, minimum) / 50))) : content;
-}
-
-// src/rows.ts
-var ROW_STEPS = ["full", "half"];
-var ROW_PX = 64;
-var ROW_GAP_PX = 8;
-function validRowStep(config) {
-  return config.row_step === void 0 || config.row_step === null || ROW_STEPS.includes(config.row_step);
-}
-var step = (config) => config.row_step === "half" ? ROW_PX / 2 : ROW_PX;
-var SLACK_PX = 0.01;
-function drawnScale(card) {
-  const layout = Number.parseFloat(getComputedStyle(card).width) || 0;
-  const drawn = card.getBoundingClientRect().width;
-  return layout > 0 && drawn > 0 ? drawn / layout : 1;
-}
-function filledHeight(content, config, limit = Infinity) {
-  return Math.min(Math.max(1, Math.ceil((content - SLACK_PX + ROW_GAP_PX) / step(config))) * step(config) - ROW_GAP_PX, limit);
-}
-function spareRoom(filled, content) {
-  return Math.max(0, Math.floor(filled - content + SLACK_PX));
-}
-function heldSpare(held, content) {
-  const spare = spareRoom(held, content);
-  return spare < ROW_PX ? spare : 0;
-}
-function fillLimit(config, layout, minimum = 0) {
-  const rows = config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
-  if (layout !== "grid" || typeof rows === "number") {
-    return 0;
-  }
-  const mode = heightMode(config);
-  if (mode === "fixed" && config.height) {
-    return 0;
-  }
-  if (mode !== "max" || !config.max_height) {
-    return Infinity;
-  }
-  const down = Math.floor((config.max_height + ROW_GAP_PX) / step(config)) * step(config) - ROW_GAP_PX;
-  return Math.max(down, filledHeight(minimum, config));
-}
-function filledStyle(config, layout, minimum, filled) {
-  const limit = fillLimit(config, layout, minimum);
-  if (!limit) {
-    return heightStyle(config, layout, minimum);
-  }
-  return [limit < Infinity && `max-height: ${limit}px`, filled && `min-height: ${filled}px`].filter(Boolean).join("; ");
-}
-function rowStepSchema(config, text) {
-  if (heightMode(config) === "fixed" && config.height) {
-    return [];
-  }
-  return [
-    {
-      name: "row_step",
-      selector: {
-        select: { mode: "dropdown", options: ROW_STEPS.map((value) => ({ value, label: text(`editor.row_step_${value}`) })) }
-      }
-    }
-  ];
-}
-function rowStepData(config) {
-  return { ...config, row_step: config.row_step ?? "full" };
-}
-function tidyRowStep(config) {
-  const tidied = { ...config };
-  if (tidied.row_step !== "half" || heightMode(tidied) === "fixed" && tidied.height) {
-    delete tidied.row_step;
-  }
-  return tidied;
 }
 
 // src/warnings.ts
@@ -1300,16 +1090,17 @@ function clock(time, timeZone) {
 // src/editor.ts
 var DEFAULTS = {
   show_timeline: true,
-  show_past: true
+  show_past: true,
+  list_rows: DEFAULT_LIST_ROWS
 };
-function schema(hass, config, text) {
+function schema(hass, config) {
   return [
     { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
     { name: "title", selector: { text: {} } },
     { name: "show_timeline", selector: { boolean: {} } },
     { name: "show_past", selector: { boolean: {} } },
-    ...rowStepSchema(config, text),
-    ...scrollIndicatorSchema(text)
+    // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
+    ...heightStyle(config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]
   ];
 }
 var FmiWarningsCardEditor = class extends i4 {
@@ -1327,8 +1118,8 @@ var FmiWarningsCardEditor = class extends i4 {
     return b2`
             <ha-form
                 .hass=${this.hass}
-                .data=${{ ...DEFAULTS, ...scrollIndicatorData(rowStepData(this.config), DEFAULT_SCROLL_INDICATOR) }}
-                .schema=${schema(this.hass, this.config, (key) => this.text(key))}
+                .data=${{ ...DEFAULTS, ...this.config }}
+                .schema=${schema(this.hass, this.config)}
                 .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry) => this.helper(entry.name)}
                 @value-changed=${this.valueChanged}
@@ -1336,8 +1127,8 @@ var FmiWarningsCardEditor = class extends i4 {
         `;
   }
   valueChanged(event) {
-    const config = tidyScrollIndicator(tidyRowStep(event.detail.value), DEFAULT_SCROLL_INDICATOR);
-    if (!config.title) {
+    const config = { ...event.detail.value };
+    if (!config.title?.trim()) {
       delete config.title;
     }
     for (const [key, value] of Object.entries(DEFAULTS)) {
@@ -1369,8 +1160,177 @@ if (!customElements.get("fmi-warnings-card-editor")) {
   customElements.define("fmi-warnings-card-editor", FmiWarningsCardEditor);
 }
 
+// src/look.ts
+var lookScroll = /* @__PURE__ */ (() => i`
+    .look-scroll {
+        overflow-y: auto;
+        scrollbar-gutter: stable;
+        scrollbar-color: auto;
+        margin-inline-end: calc((var(--look-pad, 16px) + var(--look-bar, 0px)) / -2);
+        padding-inline-end: max(0px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+    }
+
+    .look-scroll::-webkit-scrollbar {
+        width: 4px;
+    }
+
+    .look-scroll::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--secondary-text-color) 45%, transparent);
+    }
+
+    .look-scroll::-webkit-scrollbar-thumb:hover {
+        background: var(--secondary-text-color);
+    }
+
+    /* While a fold slides, set by the card on an ancestor, the thumb would change size on every frame. */
+    .look-sliding .look-scroll::-webkit-scrollbar-thumb {
+        background: transparent;
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+        .look-scroll {
+            scrollbar-width: thin;
+            scrollbar-color: color-mix(in srgb, var(--secondary-text-color) 45%, transparent) transparent;
+        }
+    }
+`)();
+function markBar(host, scroller) {
+  host.style.setProperty("--look-bar", `${scroller ? scroller.offsetWidth - scroller.clientWidth : 0}px`);
+}
+
+// src/fade.ts
+var fadeStyles = i`
+    .fades {
+        --fade-length: min(24px, 25%);
+        scroll-padding-block: calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)) var(--fade-length, 24px);
+    }
+
+    .fade-top {
+        mask-image:
+            linear-gradient(
+                to bottom,
+                #000 var(--fade-top-offset, 0px),
+                transparent var(--fade-top-offset, 0px),
+                #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px))
+            ),
+            linear-gradient(#000, #000);
+    }
+
+    .fade-bottom {
+        mask-image: linear-gradient(to top, transparent, #000 var(--fade-length, 24px)), linear-gradient(#000, #000);
+    }
+
+    .fade-top.fade-bottom {
+        mask-image:
+            linear-gradient(
+                to bottom,
+                #000 var(--fade-top-offset, 0px),
+                transparent var(--fade-top-offset, 0px),
+                #000 calc(var(--fade-top-offset, 0px) + var(--fade-length, 24px)),
+                #000 calc(100% - var(--fade-length, 24px)),
+                transparent
+            ),
+            linear-gradient(#000, #000);
+    }
+
+    /*
+     * The fade stops short of the part's own scrollbar, which a second layer keeps whole. --look-bar is what the bar
+     * takes, from look.ts, and nothing in a card without it.
+     */
+    .fade-top,
+    .fade-bottom {
+        mask-size:
+            calc(100% - var(--look-bar, 0px)) 100%,
+            var(--look-bar, 0px) 100%;
+        mask-position:
+            0 0,
+            100% 0;
+        mask-repeat: no-repeat;
+    }
+
+    /* Over the card's own scrollbar style, whatever its selector. */
+    .scroll-hidden {
+        scrollbar-width: none !important;
+    }
+
+    .scroll-hidden::-webkit-scrollbar {
+        display: none;
+    }
+`;
+function markFade(part) {
+  const hidden = part.scrollHeight - part.clientHeight;
+  part.classList.toggle("fade-top", hidden > 1 && part.scrollTop > 1);
+  part.classList.toggle("fade-bottom", hidden > 1 && hidden - part.scrollTop > 1);
+}
+var onScroll = (event) => markFade(event.currentTarget);
+var ScrollFade = class {
+  constructor(host, parts, indicator) {
+    this.host = host;
+    this.parts = parts;
+    this.indicator = indicator;
+    /** Each followed part with the children whose size it watches. */
+    this.followed = /* @__PURE__ */ new Map();
+    this.resized = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const part = this.followed.has(target) ? target : target.parentElement;
+        if (part && this.followed.has(part)) {
+          markFade(part);
+        }
+      }
+    });
+    host.addController(this);
+  }
+  hostConnected() {
+    if (this.host.hasUpdated) {
+      this.follow();
+    }
+  }
+  hostUpdated() {
+    if (this.host.isConnected) {
+      this.follow();
+    }
+  }
+  hostDisconnected() {
+    for (const part of [...this.followed.keys()]) {
+      this.forget(part);
+    }
+  }
+  follow() {
+    const indicator = this.indicator();
+    const now = new Set(indicator === "scrollbar" ? [] : this.parts());
+    for (const part of [...this.followed.keys()]) {
+      if (!now.has(part)) {
+        this.forget(part);
+      }
+    }
+    for (const part of now) {
+      if (!this.followed.has(part)) {
+        part.addEventListener("scroll", onScroll, { passive: true });
+        this.resized?.observe(part);
+      }
+      part.classList.add("fades");
+      part.classList.toggle("scroll-hidden", indicator === "fade");
+      const before = this.followed.get(part) ?? [];
+      const children = [...part.children];
+      before.filter((child) => !children.includes(child)).forEach((child) => this.resized?.unobserve(child));
+      children.filter((child) => !before.includes(child)).forEach((child) => this.resized?.observe(child));
+      this.followed.set(part, children);
+      markFade(part);
+    }
+  }
+  forget(part) {
+    this.followed.get(part)?.forEach((child) => this.resized?.unobserve(child));
+    this.followed.delete(part);
+    part.removeEventListener("scroll", onScroll);
+    this.resized?.unobserve(part);
+    part.classList.remove("fades", "fade-top", "fade-bottom", "scroll-hidden");
+  }
+};
+
 // src/fmi-warnings-card.ts
-var PADDING = 24;
+var SLACK_PX = 0.01;
+var LANE_PX = 32;
 var FmiWarningsCard = class extends i4 {
   constructor() {
     super();
@@ -1386,10 +1346,11 @@ var FmiWarningsCard = class extends i4 {
     this.historyFailed = false;
     /** Set when a tap opens a warning over a held card, so the overlay's close button takes the focus once drawn. */
     this.focusOverlay = false;
+    /** Set when an open warning's overlay had the focus as the warning went, to give it to the rows. */
+    this.focusRows = false;
     this.tick = 0;
-    this.filled = 0;
-    this.spare = 0;
     this.sliding = false;
+    this.roomy = false;
     this.resizes = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(() => this.measureSoon());
     this.overlayKey = (event) => {
       if (event.key === "Escape") {
@@ -1418,8 +1379,8 @@ var FmiWarningsCard = class extends i4 {
     };
     new ScrollFade(
       this,
-      () => this.heightStyle() ? this.renderRoot.querySelectorAll(".body") : [],
-      () => scrollIndicator(this.config ?? {}, DEFAULT_SCROLL_INDICATOR)
+      () => this.renderRoot.querySelectorAll(".body"),
+      () => this.config?.hide_scrollbar ? "fade" : "both"
     );
   }
   static getConfigElement() {
@@ -1433,32 +1394,36 @@ var FmiWarningsCard = class extends i4 {
     if (!config || typeof config.entity !== "string" || config.entity === "") {
       throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
     }
-    if (!validHeight(config)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_height"));
+    const removed = removedOptions(config);
+    if (removed.length > 0) {
+      throw new Error(translate(browserLanguage(), "common.removed_options").replace("{options}", removed.join(", ")));
     }
-    if (!validRowStep(config)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_row_step"));
+    const least = minRows(config);
+    if (!validRows(config, least)) {
+      throw new Error(translate(browserLanguage(), "common.invalid_rows").replace("{min}", String(least)));
     }
-    if (!validScrollIndicator(config)) {
-      throw new Error(translate(browserLanguage(), "common.invalid_scroll_indicator"));
+    if (!validHeight(config, least)) {
+      throw new Error(translate(browserLanguage(), "common.invalid_height").replace("{min}", String(rowsHeight(least))));
     }
-    this.config = config;
+    if (!validListRows(config)) {
+      throw new Error(translate(browserLanguage(), "common.invalid_list_rows"));
+    }
+    if (config.hide_scrollbar != null && typeof config.hide_scrollbar !== "boolean") {
+      throw new Error(translate(browserLanguage(), "common.invalid_hide_scrollbar"));
+    }
+    this.config = config.title?.trim() ? config : { ...config, title: void 0 };
   }
-  /** In units of 50 px, for a masonry view: the title, the timeline and a row per warning, or the height it is held to. */
+  /** In units of 50 px, for a masonry view: the height it is held to, or its list full with two rows for the rest. */
   getCardSize() {
-    const now = Date.now();
-    const shown = visibleWarnings(this.hass?.states[this.config?.entity ?? ""]?.attributes.warnings, now);
-    const drawn = this.config?.show_timeline !== false && timeline(shown, now, this.language(), this.timeZone()).bars.length > 0;
-    const past = this.list.past.length;
-    const size = (this.config?.title ? 1 : 0) + (drawn ? 2 : 0) + Math.max(1, shown.length) + (past ? past + 1 : 0);
-    return heightCardSize(this.config ?? {}, size, this.minimumHeight());
+    return cardSize(this.config ?? {});
   }
   /**
    * In a sections view the card takes a whole section by default. Below 9 columns, 214 px on a 320 px phone, a
-   * row's name and time have too little room to read, so it is never narrower, nor lower than its minimum height.
+   * row's name and time have too little room to read, so it is never narrower, nor held lower than its least rows.
    */
   getGridOptions() {
-    return { columns: 12, min_columns: 9, rows: "auto", min_rows: gridMinRows(this.minimumHeight()) };
+    const rows = gridRows(this.config ?? {});
+    return { columns: 12, min_columns: 9, min_rows: minRows(this.config ?? {}), ...rows === void 0 ? {} : { rows } };
   }
   /** A warning moves from coming up to in force, and one that has expired goes, between the sensor's updates. */
   connectedCallback() {
@@ -1477,7 +1442,7 @@ var FmiWarningsCard = class extends i4 {
   }
   shouldUpdate(changed) {
     const previous = changed.get("hass");
-    if (changed.has("config") || changed.has("layout") || changed.has("opened") || changed.has("tick") || changed.has("filled") || changed.has("spare") || changed.has("sliding") || changed.has("history") || !this.config || !changed.has("hass") || !previous) {
+    if (changed.has("config") || changed.has("layout") || changed.has("opened") || changed.has("tick") || changed.has("sliding") || changed.has("history") || !this.config || !changed.has("hass") || !previous) {
       return true;
     }
     const event = this.hass ? eventEntity(this.hass, this.config.entity) : void 0;
@@ -1497,6 +1462,7 @@ var FmiWarningsCard = class extends i4 {
       [...rowKeys(past.map(({ warning }) => ({ warning, active: false })))].map(([warning, key]) => [warning, `past:${key}`])
     );
     if (this.opened !== void 0 && ![...keys.values(), ...pastKeys.values()].includes(this.opened)) {
+      this.focusRows = this.renderRoot instanceof ShadowRoot && this.renderRoot.activeElement?.closest(".overlay") != null;
       this.opened = void 0;
     }
     this.list = { now, shown, keys, past, pastKeys };
@@ -1554,12 +1520,11 @@ var FmiWarningsCard = class extends i4 {
     }
     const title = this.config.title;
     const held = !!this.heightStyle();
-    const calm = Boolean(title) && this.calm();
-    const classes = [held ? "held" : "", this.sliding ? "sliding" : "", title ? "titled" : "", calm ? "calm" : ""].filter(Boolean).join(" ");
+    const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", title ? "titled" : ""].filter(Boolean).join(" ");
     return b2`
             <ha-card class=${classes} style=${this.cardStyle()}>
-                ${title ? b2`<h1 class="card-title ${calm ? "" : "spare"}" title=${title}>${title}</h1>` : A}
-                ${this.content(this.config.entity, calm ? "spare" : title ? "" : "spare-top", held)} ${held ? this.overlay() : A}
+                ${title ? b2`<h1 class="card-title" title=${title}>${title}</h1>` : A} ${this.content(this.config.entity, held)}
+                ${held ? this.overlay() : A}
             </ha-card>
         `;
   }
@@ -1568,48 +1533,46 @@ var FmiWarningsCard = class extends i4 {
     if (card && this.isConnected) {
       this.resizes?.observe(card);
       this.measureSoon();
+      markBar(this, this.renderRoot.querySelector(".look-scroll"));
     }
     if (this.focusOverlay) {
       this.focusOverlay = false;
       this.renderRoot.querySelector(".overlay .close")?.focus();
     }
+    if (this.focusRows) {
+      this.focusRows = false;
+      this.renderRoot.querySelector(".summary")?.focus();
+    }
   }
-  /** Whether the sensor has no warning in force to show. */
-  calm() {
-    const entity = this.config ? this.hass?.states[this.config.entity] : void 0;
-    return Boolean(entity) && entity.state !== "unavailable" && entity.state !== "unknown" && isWarningsSensor(entity) && !this.list.shown.length;
-  }
-  /**
-   * `spare` is the class that takes the room a whole row leaves over, on the content when the card has no title. Held to
-   * a height, the timeline stays in a band of its own above the rows, and only they and the warnings that have ended
-   * scroll.
-   */
-  content(entityId, spare, held) {
+  /** The timeline in a band of its own over the list, the warnings' rows and those that have ended, which scrolls when it is long. */
+  content(entityId, held) {
     const entity = this.hass?.states[entityId];
     if (!entity) {
-      return b2`<div class="message ${spare}">${this.text("common.no_entity", { entity: entityId })}</div>`;
+      return b2`<div class="message">${this.text("common.no_entity", { entity: entityId })}</div>`;
     }
     if (entity.state === "unavailable" || entity.state === "unknown") {
-      return b2`<div class="message ${spare}">${this.text("common.unavailable")}</div>`;
+      return b2`<div class="message">${this.text("common.unavailable")}</div>`;
     }
     if (!isWarningsSensor(entity)) {
-      return b2`<div class="message ${spare}">${this.text("common.not_warnings", { entity: entityId })}</div>`;
+      return b2`<div class="message">${this.text("common.not_warnings", { entity: entityId })}</div>`;
     }
     const { now, shown, keys, past, pastKeys } = this.list;
     const covered = held && this.opened !== void 0;
-    const ended = past.length ? b2`<div class="past-label">${this.text("common.past")}</div>
-                  <div class="rows past">
+    const ended = past.length ? b2`<div class="past">
+                  <div class="past-label">${this.text("common.past")}</div>
+                  <div class="rows">
                       ${c4(
       past,
       ({ warning }) => pastKeys.get(warning),
       (item) => this.row({ warning: item.warning, active: false }, pastKeys.get(item.warning), now, held, item)
     )}
-                  </div>` : A;
+                  </div>
+              </div>` : A;
     if (!shown.length) {
-      return b2`<div class="empty ${spare}">
+      return b2`<div class="empty">
                     <ha-icon icon="mdi:check-circle-outline"></ha-icon><span>${this.text("common.no_warnings")}</span>
                 </div>
-                ${past.length ? b2`<div class="body" ?inert=${covered}>${ended}</div>` : A}`;
+                ${past.length ? b2`<div class="body look-scroll" ?inert=${covered}>${ended}</div>` : A}`;
     }
     const timeline2 = this.config?.show_timeline === false ? A : this.timeline(shown, now, keys, held);
     const rows = b2`<div class="rows">
@@ -1619,27 +1582,24 @@ var FmiWarningsCard = class extends i4 {
       (item) => this.row(item, keys.get(item.warning), now, held)
     )}
         </div>`;
-    if (held) {
-      return b2`<div class="band ${spare}">${timeline2}</div>
-                <div class="body" ?inert=${covered}>${rows}${ended}</div>`;
-    }
-    return b2`<div class="body ${spare}">${timeline2}${rows}${ended}</div>`;
+    return b2`${timeline2 === A ? A : b2`<div class="band">${timeline2}</div>`}
+            <div class="body look-scroll" ?inert=${covered}>${rows}${ended}</div>`;
   }
   /**
    * Today and the next two days, a bar per warning in lanes they share when they follow each other, and a line at now.
-   * Held, the lanes share the room of one, so the timeline is the same height whatever the warnings: two lanes are
-   * bars with an icon, more are thin bars alone.
+   * Held with too little room for the list under them, the lanes share the room of one, so the timeline is the same height
+   * whatever the warnings: two lanes are bars with an icon, more are thin bars alone.
    */
   timeline(shown, now, keys, held) {
     const { days, now: at, bars, lanes } = timeline(shown, now, this.language(), this.timeZone());
     if (!bars.length) {
       return A;
     }
-    const packed = held && lanes > 1 ? `packed ${lanes > 2 ? "thin" : ""}` : "";
+    const packed = held && !this.roomy && lanes > 1 ? `packed ${lanes > 2 ? "thin" : ""}` : "";
     return b2`
             <div class="timeline" aria-hidden="true">
                 <div class="now-label" style="left:${at}%">${this.text("common.now")}</div>
-                <div class="lanes ${packed}" style="--lane: ${32 / lanes}px">
+                <div class="lanes ${packed}" style="--lane: ${LANE_PX / lanes}px">
                     ${days.slice(1).map(({ left }) => b2`<span class="midnight" style="left:${left}%"></span>`)}
                     <span class="now" style="left:${at}%"></span>
                     ${Array.from(
@@ -1687,7 +1647,7 @@ var FmiWarningsCard = class extends i4 {
                             <span class="name" title=${warning.event}>${warning.event}</span>
                             <span class="time">${past ? this.ended(past, now) : this.period(warning, active, now)}</span>
                         </span>
-                        <ha-icon class="chevron" icon=${held ? "mdi:chevron-right" : "mdi:chevron-down"}></ha-icon>
+                        <span class="chev-end"><ha-icon class="chevron" icon="mdi:chevron-right"></ha-icon></span>
                     </button>
                     ${held ? A : b2`<div class="expander ${open ? "open" : ""}" ?inert=${!open} @transitionend=${this.opening}>
                                   <div class="clip">${this.details(warning, level)}</div>
@@ -1729,7 +1689,7 @@ var FmiWarningsCard = class extends i4 {
                         <ha-icon icon="mdi:close"></ha-icon>
                     </button>
                 </div>
-                <div class="overlay-body">${this.details(warning, level)}</div>
+                <div class="overlay-body look-scroll">${this.details(warning, level)}</div>
             </div>
         `;
   }
@@ -1796,78 +1756,71 @@ var FmiWarningsCard = class extends i4 {
     }
     scrollTo([...this.renderRoot.querySelectorAll(".row")].find((element) => element.dataset.key === key));
   }
-  /**
-   * The lowest the card is held to, in pixels: its padding and border, the title when it has one, the timeline's band
-   * when it is shown, and the first line of a warning's row, each on the half-row step. The rest of a row that wraps
-   * scrolls with the other rows.
-   */
-  minimumHeight() {
-    const step2 = 32;
-    return PADDING + (this.config?.title ? step2 : 0) + (this.config?.show_timeline === false ? 0 : 2 * step2) + step2;
-  }
   heightStyle() {
-    return heightStyle(this.config ?? {}, this.layout, this.minimumHeight());
+    return heightStyle(this.config ?? {}, this.layout);
   }
   measureSoon() {
     cancelAnimationFrame(this.frame ?? 0);
     this.frame = requestAnimationFrame(() => this.fillRows());
   }
   /**
-   * In a sections view whose rows are left automatic, the card takes the whole rows its content needs, or the half rows
-   * with `row_step: half`, so the cards under it stay on the rows, up to the limit of a card that grows up to one. The
-   * room left over goes under the title (under the line saying there are no warnings when there are none), or without
-   * one its upper half goes above the content, which is centred. A row
-   * sliding open or shut counts as it will be when the slide ends. A card held to a height that leaves less than a row
-   * over its content spreads that room the same way.
+   * Following its content in a sections view, the card ends on a whole row, so the cards under it stay on the rows. What
+   * that leaves over goes to the list when it scrolls, and otherwise stays at the card's end. A row sliding open or shut
+   * counts as it will be when the slide ends, so the card slides there with it rather than a row at a time.
    */
   fillRows() {
     const card = this.renderRoot.querySelector("ha-card");
-    if (!card || !card.clientWidth) {
+    if (!card) {
       return;
     }
-    const limit = fillLimit(this.config ?? {}, this.layout, this.minimumHeight());
-    const held = !limit && Boolean(heightStyle(this.config ?? {}, this.layout, this.minimumHeight()));
-    if (!limit && !held) {
-      this.filled = 0;
-      this.spare = 0;
+    const body = card.querySelector(":scope > .body");
+    if (this.layout !== "grid" || this.heightStyle()) {
+      card.style.minHeight = "";
+      body?.style.removeProperty("max-height");
+      if (this.heightStyle()) {
+        this.fitLanes(body);
+      }
       return;
     }
-    const parts = card.querySelectorAll(
-      ":scope > .card-title, :scope > .message, :scope > .empty, :scope > .band > .timeline, :scope > .body > .timeline, :scope > .body > .rows > .row, :scope > .body > .past-label"
-    );
-    const last = parts[parts.length - 1];
-    if (!last) {
-      return;
-    }
-    const scale = drawnScale(card);
+    const box = card.getBoundingClientRect();
     const style = getComputedStyle(card);
-    let content = (last.getBoundingClientRect().bottom - card.getBoundingClientRect().top) / scale + (card.querySelector(":scope > .body")?.scrollTop ?? 0) + px(style.paddingBottom) + px(style.borderBottomWidth);
-    for (const expander of card.querySelectorAll(".expander")) {
-      const end = expander.classList.contains("open") ? expander.querySelector(".details")?.getBoundingClientRect().height ?? 0 : 0;
-      content += (end - expander.getBoundingClientRect().height) / scale;
-    }
-    const spare = card.querySelector(".spare, .spare-top");
-    if (spare) {
-      const spareStyle = getComputedStyle(spare);
-      content -= px(spare.classList.contains("spare") ? spareStyle.paddingBottom : spareStyle.paddingTop);
-    }
-    if (held) {
-      this.filled = 0;
-      this.spare = heldSpare(card.getBoundingClientRect().height / scale, content);
+    const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
+    if (!body) {
+      const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
+      card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX)}px`;
       return;
     }
-    const filled = filledHeight(content, this.config ?? {}, limit);
-    this.filled = filled;
-    this.spare = spareRoom(filled, content);
+    const bodyBox = body.getBoundingClientRect();
+    const tall = (body.scrollHeight > body.clientHeight ? body.scrollHeight : bodyBox.height) + slideLeft(body);
+    const fill = filledHeights(bodyBox.top - box.top + foot, tall, listHeight(this.config ?? {}));
+    card.style.minHeight = `${fill.card}px`;
+    if (fill.list === void 0) {
+      body.style.removeProperty("max-height");
+    } else {
+      body.style.maxHeight = `${fill.list}px`;
+    }
   }
   /**
-   * The card's inline style: the height it is held to, or the rows it fills up to any limit, with their spare room, all
-   * of it under the title or the no-warnings line, or without a title the upper half above the content.
+   * Held, the timeline's lanes get their full height when the list still shows all of its rows under them, and share one
+   * lane's height otherwise. The room is counted as it would be packed, so the answer doesn't change with the choice.
    */
+  fitLanes(body) {
+    const lanes = this.renderRoot.querySelectorAll(".lanes > .lane").length;
+    if (!body || lanes < 2) {
+      return;
+    }
+    const packing = (lanes - 1) * LANE_PX;
+    const bodyBox = body.getBoundingClientRect();
+    const content = body.scrollHeight > body.clientHeight ? body.scrollHeight : (body.lastElementChild?.getBoundingClientRect().bottom ?? bodyBox.top) - bodyBox.top;
+    const packedRoom = bodyBox.height + (this.roomy ? packing : 0);
+    const roomy = content - SLACK_PX <= packedRoom - packing;
+    if (roomy !== this.roomy) {
+      this.roomy = roomy;
+    }
+  }
+  /** The card's inline style: the height it is held to, or the most its list takes while it follows its content. */
   cardStyle() {
-    const style = filledStyle(this.config ?? {}, this.layout, this.minimumHeight(), this.filled);
-    const spare = this.config?.title ? this.spare : Math.floor(this.spare / 2);
-    return spare ? [style, `--spare: ${spare}px`].filter(Boolean).join("; ") : style;
+    return this.heightStyle() || `--list: ${listHeight(this.config ?? {})}px`;
   }
   timeZone() {
     return this.hass?.locale?.time_zone === "server" ? this.hass.config?.time_zone : void 0;
@@ -1881,46 +1834,44 @@ var FmiWarningsCard = class extends i4 {
   }
   static get styles() {
     return [
+      lookScroll,
       i`
                 :host {
                     display: block;
                     height: 100%;
+                    container-type: inline-size;
                 }
 
                 /*
-                 * The card is the container its layout measures, so it follows its own width, in a sections view or not.
-                 * Held to a height, fixed or at most, or by a fixed number of rows in a sections view, the title and the
-                 * timeline's band stay and only the rows scroll, and an opened warning covers the card under its title. The
+                 * The card's host is the container its layout measures, so it follows its own width, in a sections view or
+                 * not, and every width rule asks the same box. The title and the timeline's band stay, and only the list
+                 * under them scrolls. Held to rows or a height, an opened warning covers the card under its title, and the
                  * card is never lower than its title, the band and a row. Clipped, not hidden, which would make the card a
                  * scroller that bringing a row into view could scroll out of place. Positioned, for the overlay.
-                 *
-                 * Its parts step in half rows of a sections view, 32 px, so that with its 24 px of padding and border the
-                 * card is 32k − 8 px tall and fills whole or half rows exactly: the title, a line of a row or of a message,
-                 * and the timeline's frame and each of its lanes one step each. Only an opened row's details are free.
                  */
                 ha-card {
                     /* ha-card's own transition covers every property, so a change in the rows filled would animate. Only a slide does. */
                     transition: none;
                     position: relative;
                     overflow: clip;
-                    container-type: inline-size;
                     box-sizing: border-box;
                     height: 100%;
                     display: flex;
                     flex-direction: column;
-                    padding: 11px 16px;
+                    --look-pad: 16px;
+                    padding: var(--look-pad);
                     font-variant-numeric: tabular-nums;
+                }
+
+                @container (max-width: 399px) {
+                    ha-card {
+                        --look-pad: 12px;
+                    }
                 }
 
                 /* The card's height follows a row's slide, instead of moving on Home Assistant's own transition. */
                 ha-card.sliding {
-                    transition: min-height 0.2s ease;
-                }
-
-                /* And so does the room a whole row leaves over, which changes with the slide's end. */
-                ha-card.sliding > .spare,
-                ha-card.sliding > .spare-top {
-                    transition: padding 0.2s ease;
+                    transition: min-height var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 ha-card > * {
@@ -1929,41 +1880,29 @@ var FmiWarningsCard = class extends i4 {
 
                 /*
                  * Never sideways, where a turning chevron would otherwise flash a scrollbar for a moment. It reaches out over
-                 * the card's padding to the sides, so its clipped edges don't cut what sits at the content's edge, such as the
-                 * timeline's "now" label near midnight.
+                 * the card's padding at its start too, so its clipped edges don't cut a row's highlight, which reaches past
+                 * the row's start. Its end is the shared scroller's.
                  */
                 ha-card > .body {
-                    margin: 0 -16px;
-                    padding: 0 16px;
+                    margin-inline-start: calc(-1 * var(--look-pad));
+                    padding-inline-start: var(--look-pad);
                     flex: 1 1 auto;
                     min-height: 0;
                     overflow-x: hidden;
-                    overflow-y: auto;
-                    scrollbar-width: thin;
                 }
 
-                /* Held, the rows keep the scrollbar's room whether they scroll or not, as room that came with the scrolling
-                would make a row's time go under its name, and keep the card scrolling. */
-                ha-card.held > .body {
-                    scrollbar-gutter: stable;
+                /* Following its content, the list is as tall as its rows, up to the height the config gives it. */
+                ha-card.follows > .body {
+                    flex: 0 1 auto;
+                    max-height: var(--list);
                 }
 
                 .card-title {
                     margin: 0;
-                    font-size: var(--ha-card-header-font-size, 24px);
+                    font-size: 20px;
                     font-weight: var(--ha-font-weight-normal, 400);
                     line-height: 32px;
                     overflow-wrap: anywhere;
-                }
-
-                /* The room left over, under the title, or its upper half above the content without one. Padding, not a
-                margin, which would collapse into a neighbour's. */
-                ha-card > .spare {
-                    padding-bottom: var(--spare, 0px);
-                }
-
-                ha-card > .spare-top {
-                    padding-top: var(--spare, 0px);
                 }
 
                 .message {
@@ -2081,7 +2020,7 @@ var FmiWarningsCard = class extends i4 {
                 }
 
                 /* On a card narrower than 434 px, 400 inside its padding, the bars are too short to name. The rows say what each is. */
-                @container (max-width: 399px) {
+                @container (max-width: 433px) {
                     .bar .label {
                         display: none;
                     }
@@ -2150,15 +2089,11 @@ var FmiWarningsCard = class extends i4 {
                     min-width: 0;
                 }
 
-                /* Drawn inside, where the body's clipped edges can't cut it. */
-                .summary:focus-visible {
-                    outline-offset: -2px;
-                }
-
                 .summary {
                     position: relative;
+                    isolation: isolate;
                     display: grid;
-                    grid-template-columns: 24px minmax(0, 1fr) 20px;
+                    grid-template-columns: 24px minmax(0, 1fr) 15px;
                     align-items: center;
                     gap: 10px;
                     width: 100%;
@@ -2172,10 +2107,16 @@ var FmiWarningsCard = class extends i4 {
                     cursor: pointer;
                 }
 
+                /* Drawn inside, where the body's clipped edges can't cut it. */
+                .summary:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: -2px;
+                }
+
                 /*
-                 * The name and the time on one line while both fit whole; the time moves under the name when they don't. Each
-                 * line is a step, its first 24 px inside the summary's padding. Centred on the line, not on a shared baseline,
-                 * which for the name's and the time's two sizes would add a pixel to it.
+                 * The name and the time on one line while both fit whole, a row of 32 px with the summary's padding; the time
+                 * moves under the name when they don't, on a line of its own just under it. Centred on the line, not on a
+                 * shared baseline, which for the name's and the time's two sizes would add a pixel to it.
                  */
                 .text {
                     display: flex;
@@ -2183,8 +2124,7 @@ var FmiWarningsCard = class extends i4 {
                     align-items: center;
                     gap: 0 10px;
                     min-width: 0;
-                    margin: -4px 0;
-                    line-height: 32px;
+                    line-height: 24px;
                 }
 
                 /* One line, cut short when even a line of its own is too narrow. An opened row shows it whole. */
@@ -2203,18 +2143,64 @@ var FmiWarningsCard = class extends i4 {
 
                 .time {
                     font-size: 13px;
+                    line-height: 16px;
                     color: var(--secondary-text-color);
+                }
+
+                /* The arrow is narrower than its icon, so the icon stands in a box that clips it, the arrow ending at the row's end. */
+                .chev-end {
+                    display: flex;
+                    justify-content: flex-end;
+                    width: 15px;
+                    overflow: hidden;
                 }
 
                 .chevron {
                     --mdc-icon-size: 20px;
+                    flex: none;
                     display: flex;
+                    line-height: 0;
+                    width: 20px;
+                    height: 20px;
                     color: var(--secondary-text-color);
-                    transition: transform 0.2s;
+                    transition: transform var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 .summary[aria-expanded="true"] .chevron {
-                    transform: rotate(180deg);
+                    transform: rotate(90deg);
+                }
+
+                /* Lit from 4 px before the stripe to 4 px past the chevron, or 2 px with the narrow padding, under what it holds. */
+                .summary::after {
+                    content: "";
+                    position: absolute;
+                    z-index: -1;
+                    inset: 2px -4px 2px -18px;
+                    border-radius: 8px;
+                }
+
+                @container (max-width: 399px) {
+                    .summary::after {
+                        right: -2px;
+                    }
+                }
+
+                @media (hover: hover) {
+                    .summary:hover::after {
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    }
+
+                    .summary:hover .chevron {
+                        color: var(--primary-text-color);
+                    }
+
+                    .bar:hover {
+                        box-shadow: 0 0 0 3px color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    }
+
+                    .close:hover {
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    }
                 }
 
                 .upcoming .summary ha-icon,
@@ -2222,15 +2208,30 @@ var FmiWarningsCard = class extends i4 {
                     opacity: 0.75;
                 }
 
-                /* The warnings that have ended, under a label of half a row, dimmed, a line above the first of them. */
+                /*
+                 * The warnings that have ended are a panel under the rest, named on its first line and dimmed. A lit row keeps
+                 * 4 px from the panel's sides and bottom, and the name as much room under it, to the first lit row, as over it.
+                 */
+                .past {
+                    margin-top: 10px;
+                    padding: 0 8px 2px;
+                    border-radius: 10px;
+                    background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
+                }
+
+                .empty + .body > .past {
+                    margin-top: 0;
+                }
+
                 .past-label {
-                    box-shadow: inset 0 1px var(--divider-color);
-                    color: var(--secondary-text-color);
-                    font-size: 12px;
-                    font-weight: var(--ha-font-weight-medium, 500);
-                    line-height: 32px;
-                    text-transform: uppercase;
-                    letter-spacing: 0.04em;
+                    padding: 10px 0 8px;
+                    font-size: 14px;
+                    font-weight: 600;
+                    line-height: 20px;
+                }
+
+                .past .summary::after {
+                    right: -4px;
                 }
 
                 .past .stripe,
@@ -2240,27 +2241,31 @@ var FmiWarningsCard = class extends i4 {
                     opacity: 0.55;
                 }
 
-                /* Under the title, or over the whole card without one, its details scrolling when they are long. */
-                /* Focusable only so a click on its text keeps the focus, and Escape, inside it: no ring of its own. */
+                /*
+                 * Under the title, or over the whole card without one, its details scrolling when they are long. Focusable only
+                 * so a click on its text keeps the focus, and Escape, inside it, so it has no ring of its own.
+                 */
                 .overlay {
                     outline: none;
                     position: absolute;
                     inset: 0;
                     display: flex;
                     flex-direction: column;
-                    padding: 11px 0 11px 16px;
-                    background: var(--ha-card-background, var(--card-background-color, #fff));
-                    animation: overlay-in 0.15s ease-out;
+                    padding: var(--look-pad);
+                    /* The card's own background laid over the page's, so the overlay looks like the card but hides what is under it. */
+                    background:
+                        linear-gradient(
+                            var(--ha-card-background, var(--card-background-color, #fff)),
+                            var(--ha-card-background, var(--card-background-color, #fff))
+                        ),
+                        var(--primary-background-color, #fff);
+                    animation: overlay-in var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 ha-card.titled .overlay {
-                    top: calc(43px + var(--spare, 0px));
+                    top: calc(var(--look-pad) + 32px);
                     padding-top: 0;
                     box-shadow: inset 0 1px var(--divider-color);
-                }
-
-                ha-card.titled.calm .overlay {
-                    top: 43px;
                 }
 
                 @keyframes overlay-in {
@@ -2321,10 +2326,6 @@ var FmiWarningsCard = class extends i4 {
                     cursor: pointer;
                 }
 
-                .close:hover {
-                    background: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.08);
-                }
-
                 .close:focus-visible {
                     outline: 2px solid var(--primary-color);
                     outline-offset: -2px;
@@ -2333,16 +2334,13 @@ var FmiWarningsCard = class extends i4 {
                 .overlay-body {
                     flex: 1 1 auto;
                     min-height: 0;
-                    overflow-y: auto;
-                    scrollbar-width: thin;
-                    padding-right: 16px;
                 }
 
                 /* The details are always there, folded to nothing and inert while the row is closed, so opening can slide. */
                 .expander {
                     display: grid;
                     grid-template-rows: 0fr;
-                    transition: grid-template-rows 0.2s ease;
+                    transition: grid-template-rows var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 .expander.open {
@@ -2358,9 +2356,7 @@ var FmiWarningsCard = class extends i4 {
                 @media (prefers-reduced-motion: reduce) {
                     .expander,
                     .chevron,
-                    ha-card.sliding,
-                    ha-card.sliding > .spare,
-                    ha-card.sliding > .spare-top {
+                    ha-card.sliding {
                         transition-duration: 1ms;
                     }
                 }
@@ -2420,16 +2416,22 @@ __decorateClass([
 ], FmiWarningsCard.prototype, "tick", 2);
 __decorateClass([
   r5()
-], FmiWarningsCard.prototype, "filled", 2);
-__decorateClass([
-  r5()
-], FmiWarningsCard.prototype, "spare", 2);
-__decorateClass([
-  r5()
 ], FmiWarningsCard.prototype, "sliding", 2);
+__decorateClass([
+  r5()
+], FmiWarningsCard.prototype, "roomy", 2);
 function scrollTo(row) {
   const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false ? "auto" : "smooth";
   row?.scrollIntoView({ block: "nearest", behavior });
+}
+function minRows(config) {
+  return config.show_timeline === false ? 2 : 3;
+}
+function slideLeft(body) {
+  return [...body.querySelectorAll(".expander")].reduce((sum, expander) => {
+    const end = expander.classList.contains("open") ? expander.querySelector(".details")?.getBoundingClientRect().height ?? 0 : 0;
+    return sum + end - expander.getBoundingClientRect().height;
+  }, 0);
 }
 function px(value) {
   return parseFloat(value) || 0;
