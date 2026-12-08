@@ -505,8 +505,6 @@ The water level at a mareograph with FMI's forecast for the same place, in
 forecast from the nearest forecast point as measurements, and give them their units (FMI gives none):
 millimetres for the observation and centimetres for the forecast.
 
-apexcharts-card was archived in December 2026 and is no longer maintained.
-
 ```yaml
 type: custom:apexcharts-card
 graph_span: 4d
