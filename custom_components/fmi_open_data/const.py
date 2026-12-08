@@ -143,5 +143,6 @@ LIGHTNING_SCAN_INTERVAL = timedelta(minutes=1)
 # How long the last strikes are kept while FMI cannot be read, so that one failed read does not make the sensors
 # unavailable.
 LIGHTNING_OUTAGE_GRACE = timedelta(minutes=10)
-# The newest strikes in the circle that get a geo_location entity each. A storm overhead brings thousands in an hour.
+# The newest strikes in the circle that get a geo_location entity each. A busy day brings hundreds of thousands over
+# FMI's network.
 MAX_STRIKE_ENTITIES = 100
