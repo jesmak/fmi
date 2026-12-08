@@ -29,4 +29,11 @@ export interface FmiWarningsCardConfig extends LovelaceCardConfig, SizeConfig {
     show_past?: boolean;
     /** Hides the list's scrollbar, its edge still fading where there is more. */
     hide_scrollbar?: boolean;
+    /** The whole card, or a single row with the warning that matters most. */
+    layout?: Layout;
 }
+
+export type Layout = "full" | "line";
+
+/** The first is the default. */
+export const LAYOUTS: Layout[] = ["full", "line"];

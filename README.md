@@ -390,6 +390,7 @@ or panel view, or a stack or other card the card is inside, even in a sections v
 | ---------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | `type`           | string  | `custom:fmi-warnings-card`                                                                                                                   | required |
 | `entity`         | string  | A place's [warning level](#warning-level) sensor                                                                                             | required |
+| `layout`         | string  | `full`, or `line` for a single row ([The line](#the-line))                                                                                   | `full`   |
 | `title`          | string  | A title above the warnings                                                                                                                   |          |
 | `show_timeline`  | boolean | The timeline of today and the next two days above the rows                                                                                   | `true`   |
 | `show_past`      | boolean | The last three warnings that have [ended or were cancelled](#warnings-that-have-ended) in 30 days, under the rows                            | `true`   |
@@ -410,6 +411,20 @@ height, the warning opens over the card under its title instead, and closes from
 
 The names and texts are in the language the integration was set up in. The card's own texts, such as `now` and the
 weekdays, follow Home Assistant's language, and the times follow the 12- or 24-hour clock chosen in your profile.
+
+### The line
+
+<p>
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-line-light.png#gh-light-mode-only" width="400" alt="The line layout, one row with an orange wind warning, a clock icon saying it is in force now, and a plus icon for two more warnings">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-line-dark.png#gh-dark-mode-only" width="400" alt="The line layout, one row with an orange wind warning, a clock icon saying it is in force now, and a plus icon for two more warnings">
+</p>
+
+`layout: line` is always one row of a sections view, six columns wide at least, with no title, timeline or list. It names
+the most severe warning in force, or else the next to start, slightly dimmed, with its icon in its level's colour, when
+it is in force and how many more warnings there are. With none, it says so, with the latest warning that has ended when
+`show_past` is on. Where the time doesn't fit in words it becomes an icon with the start, and on the narrowest card it is
+left out. Tapping the line opens its warning in a dialog at the card, closed from its close button, with Escape or by
+tapping outside it. `title`, `show_timeline` and `list_rows` are not read, and the editor leaves them out.
 
 ### The timeline
 

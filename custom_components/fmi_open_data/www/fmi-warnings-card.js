@@ -807,6 +807,7 @@ var en_default = {
     invalid_height: "Invalid height. It must be a number of pixels, at least {min}.",
     invalid_list_rows: "Invalid list_rows. It must be a whole number of at least 1.",
     invalid_hide_scrollbar: "Invalid hide_scrollbar. It must be true or false.",
+    invalid_layout: "Invalid layout. It must be full or line.",
     no_entity: "Entity {entity} not found",
     not_warnings: "{entity} is not a warnings sensor of the fmi integration",
     unavailable: "The warnings are not available right now",
@@ -820,6 +821,9 @@ var en_default = {
     cancelled: "cancelled, {time}",
     cancelled_untimed: "cancelled",
     close: "Close"
+  },
+  line: {
+    more: "+{n} more"
   },
   levels: {
     yellow: "Yellow warning",
@@ -845,6 +849,10 @@ var en_default = {
   editor: {
     entity: "Warnings sensor",
     entity_helper: "A warnings sensor of the fmi integration",
+    layout: "Layout",
+    layout_helper: "Full shows every warning. Line is a single row with the warning that matters most.",
+    layout_full: "Full",
+    layout_line: "Line",
     title: "Title",
     show_timeline: "Show the timeline",
     show_timeline_helper: "Today and the next two days, a bar for each warning",
@@ -866,6 +874,7 @@ var fi_default = {
     invalid_height: "Virheellinen height. Sen on oltava luku pikselein\xE4, v\xE4hint\xE4\xE4n {min}.",
     invalid_list_rows: "Virheellinen list_rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n 1.",
     invalid_hide_scrollbar: "Virheellinen hide_scrollbar. Sen on oltava true tai false.",
+    invalid_layout: "Virheellinen layout. Sen on oltava full tai line.",
     no_entity: "Entiteetti\xE4 {entity} ei l\xF6ydy",
     not_warnings: "{entity} ei ole fmi-integraation varoitusanturi",
     unavailable: "Varoitukset eiv\xE4t ole juuri nyt saatavilla",
@@ -879,6 +888,9 @@ var fi_default = {
     cancelled: "peruttu, {time}",
     cancelled_untimed: "peruttu",
     close: "Sulje"
+  },
+  line: {
+    more: "+{n} muuta"
   },
   levels: {
     yellow: "Keltainen varoitus",
@@ -904,6 +916,10 @@ var fi_default = {
   editor: {
     entity: "Varoitusanturi",
     entity_helper: "fmi-integraation varoitusanturi",
+    layout: "Asettelu",
+    layout_helper: "T\xE4ysi n\xE4ytt\xE4\xE4 kaikki varoitukset. Rivi on yksi ainoa rivi, jossa on t\xE4rkein varoitus.",
+    layout_full: "T\xE4ysi",
+    layout_line: "Rivi",
     title: "Otsikko",
     show_timeline: "N\xE4yt\xE4 aikajana",
     show_timeline_helper: "T\xE4m\xE4 p\xE4iv\xE4 ja kaksi seuraavaa, palkki kullekin varoitukselle",
@@ -947,6 +963,9 @@ function read(table, key) {
 function browserLanguage() {
   return document.documentElement.lang || navigator.language || "en";
 }
+
+// src/types.ts
+var LAYOUTS = ["full", "line"];
 
 // src/warnings.ts
 var DAY_MS = 864e5;
@@ -1089,18 +1108,27 @@ function clock(time, timeZone) {
 
 // src/editor.ts
 var DEFAULTS = {
+  layout: LAYOUTS[0],
   show_timeline: true,
   show_past: true,
   list_rows: DEFAULT_LIST_ROWS
 };
-function schema(hass, config) {
+function schema(hass, config, text) {
+  const line = config.layout === "line";
   return [
     { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
-    { name: "title", selector: { text: {} } },
-    { name: "show_timeline", selector: { boolean: {} } },
+    {
+      name: "layout",
+      required: true,
+      selector: { select: { mode: "dropdown", options: LAYOUTS.map((value) => ({ value, label: text(`editor.layout_${value}`) })) } }
+    },
+    ...line ? [] : [
+      { name: "title", selector: { text: {} } },
+      { name: "show_timeline", selector: { boolean: {} } }
+    ],
     { name: "show_past", selector: { boolean: {} } },
     // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-    ...heightStyle(config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]
+    ...line || heightStyle(config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]
   ];
 }
 var FmiWarningsCardEditor = class extends i4 {
@@ -1119,7 +1147,7 @@ var FmiWarningsCardEditor = class extends i4 {
             <ha-form
                 .hass=${this.hass}
                 .data=${{ ...DEFAULTS, ...this.config }}
-                .schema=${schema(this.hass, this.config)}
+                .schema=${schema(this.hass, this.config, (key) => this.text(key))}
                 .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry) => this.helper(entry.name)}
                 @value-changed=${this.valueChanged}
@@ -1161,6 +1189,62 @@ if (!customElements.get("fmi-warnings-card-editor")) {
 }
 
 // src/look.ts
+var lookHeader = /* @__PURE__ */ (() => i`
+    .look-header {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        min-width: 0;
+    }
+
+    .look-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 20px;
+        line-height: 24px;
+        font-weight: 400;
+        color: var(--primary-text-color);
+    }
+
+    /* Flex boxes without a line height: an inline icon's line box sits it below the disc's centre. */
+    .look-disc {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        line-height: 0;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--look-state, var(--secondary-text-color)) 16%, transparent);
+        color: var(--look-state, var(--state-icon-color, var(--secondary-text-color)));
+        --mdc-icon-size: 20px;
+    }
+
+    .look-disc ha-icon {
+        display: flex;
+    }
+
+    /* The title's 24 px line ends 4 px above the row's end, so this line starts 2 px under it. */
+    .look-sub {
+        flex: none;
+        min-width: 0;
+        margin-top: -2px;
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--secondary-text-color);
+    }
+
+    /* Indented to the title: the disc and the gap. */
+    .look-header:has(.look-disc) + .look-sub {
+        padding-inline-start: 40px;
+    }
+`)();
 var lookScroll = /* @__PURE__ */ (() => i`
     .look-scroll {
         overflow-y: auto;
@@ -1197,6 +1281,147 @@ var lookScroll = /* @__PURE__ */ (() => i`
 `)();
 function markBar(host, scroller) {
   host.style.setProperty("--look-bar", `${scroller ? scroller.offsetWidth - scroller.clientWidth : 0}px`);
+}
+var lookLine = /* @__PURE__ */ (() => i`
+    .look-line {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+        box-sizing: border-box;
+        height: 56px;
+        padding: 12px;
+    }
+
+    .look-line-main {
+        flex: 0 1 auto;
+        min-width: 0;
+        font-size: 16px;
+        line-height: 24px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Its basis is 0, so the main text has the first claim on the room. The words and the icons lie in one cell, the
+       hidden one keeping its width, so each can be measured whichever is shown. */
+    .look-line-rest {
+        flex: 1 1 0;
+        min-width: 0;
+        display: grid;
+        justify-items: end;
+        font-size: 13px;
+        line-height: 20px;
+        color: var(--secondary-text-color);
+    }
+
+    .look-rest-long,
+    .look-rest-short {
+        grid-area: 1 / 1;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .look-rest-short {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        visibility: hidden;
+    }
+
+    .look-fit-icons .look-rest-long,
+    .look-fit-none .look-rest-long {
+        visibility: hidden;
+    }
+
+    .look-fit-icons .look-rest-short {
+        visibility: visible;
+    }
+
+    .look-rest-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        --mdc-icon-size: 16px;
+    }
+
+    .look-rest-item ha-icon {
+        display: flex;
+    }
+
+    /* A part that is only an icon, in the words before the rest. */
+    .look-rest-icon {
+        display: inline-flex;
+        vertical-align: -3px;
+        margin-inline-end: 6px;
+        --mdc-icon-size: 16px;
+    }
+
+    .look-rest-short .look-rest-icon {
+        margin-inline-end: 0;
+    }
+
+    /* Hidden but still laid out, out of the flow at the row's end, so measureLine() can read the room it needs. */
+    .look-line-iconic .look-line-label {
+        position: absolute;
+        inset-inline-end: 0;
+        visibility: hidden;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+`)();
+function lineRest(parts, fit) {
+  const icon2 = (part) => {
+    const title = part.title ?? part.long ?? "";
+    return b2`<ha-icon
+            class="look-rest-icon ${part.tone ?? ""}"
+            icon=${part.icon ?? ""}
+            title=${title}
+            aria-label=${title}
+        ></ha-icon>`;
+  };
+  const worded = parts.filter((part) => part.long);
+  return b2`<span class="look-line-rest">
+        <span class="look-rest-long" aria-hidden=${fit.rest === "words" ? "false" : "true"}
+            >${parts.filter((part) => !part.long && part.icon).map(icon2)}${worded.map(
+    (part, index) => b2`${index ? " \xB7 " : ""}<span class=${part.tone ?? ""} title=${part.title ?? A}>${part.long}</span>`
+  )}</span
+        >
+        <span class="look-rest-short" aria-hidden=${fit.rest === "icons" ? "false" : "true"}>
+            ${parts.filter((part) => part.icon && !part.minor).map(
+    (part) => part.long || part.short !== void 0 ? b2`<span
+                              class="look-rest-item ${part.tone ?? ""}"
+                              title=${part.title ?? part.long ?? ""}
+                              aria-label=${part.title ?? part.long ?? ""}
+                              ><ha-icon icon=${part.icon}></ha-icon>${part.short ?? A}</span
+                          >` : icon2(part)
+  )}
+        </span>
+    </span>`;
+}
+var SLACK_PX = 0.01;
+var LABEL_ROOM_PX = 24;
+function measureLine(root, drawn) {
+  const cut = (part) => !!part && part.scrollWidth > part.clientWidth + SLACK_PX;
+  const empty = (part) => !part || !part.textContent?.trim() && !part.childElementCount;
+  const main = root.querySelector(".look-line-main");
+  const text = root.querySelector(".look-line-label");
+  let label = true;
+  if (text && main) {
+    if (drawn.label) {
+      label = !cut(main);
+    } else {
+      const free = root.querySelector(".look-line-rest")?.clientWidth ?? 0;
+      label = !cut(main) && free >= text.offsetWidth + LABEL_ROOM_PX;
+    }
+  }
+  const long = root.querySelector(".look-rest-long");
+  const short = root.querySelector(".look-rest-short");
+  const rest = empty(long) || !cut(long) ? "words" : !empty(short) && !cut(short) ? "icons" : "none";
+  return { rest, label };
 }
 
 // src/fade.ts
@@ -1329,7 +1554,9 @@ var ScrollFade = class {
 };
 
 // src/fmi-warnings-card.ts
-var SLACK_PX = 0.01;
+var SLACK_PX2 = 0.01;
+var DIALOG_MIN_PX = 320;
+var DIALOG_EDGE_PX = 8;
 var LANE_PX = 32;
 var FmiWarningsCard = class extends i4 {
   constructor() {
@@ -1350,8 +1577,43 @@ var FmiWarningsCard = class extends i4 {
     this.focusRows = false;
     this.tick = 0;
     this.sliding = false;
+    this.lineFit = { rest: "words", label: true };
     this.roomy = false;
     this.resizes = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(() => this.measureSoon());
+    this.placeDialog = () => {
+      const dialog = this.renderRoot.querySelector("dialog.l-dialog");
+      const card = this.renderRoot.querySelector("ha-card");
+      if (!dialog || !card) {
+        return;
+      }
+      const box = card.getBoundingClientRect();
+      const width = Math.min(Math.max(box.width, DIALOG_MIN_PX), window.innerWidth - 2 * DIALOG_EDGE_PX);
+      dialog.style.width = `${width}px`;
+      dialog.style.left = `${Math.min(Math.max(box.left, DIALOG_EDGE_PX), window.innerWidth - width - DIALOG_EDGE_PX)}px`;
+      const height = dialog.offsetHeight;
+      const top = box.top + height <= window.innerHeight - DIALOG_EDGE_PX ? box.top : box.bottom - height;
+      dialog.style.top = `${Math.max(top, DIALOG_EDGE_PX)}px`;
+    };
+    /** The dialog has closed, by its button, Escape or a tap outside it: the line takes the focus back. */
+    this.dialogClosed = (event) => {
+      if (event.currentTarget.open) {
+        return;
+      }
+      this.stopFollowing();
+      if (this.opened !== void 0) {
+        this.opened = void 0;
+        this.renderRoot.querySelector("ha-card")?.focus();
+      }
+    };
+    /** A tap on the backdrop, outside the dialog's box, closes it. */
+    this.dialogClick = (event) => {
+      const dialog = event.currentTarget;
+      const box = dialog.getBoundingClientRect();
+      const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+      if (event.target === dialog && outside) {
+        dialog.close();
+      }
+    };
     this.overlayKey = (event) => {
       if (event.key === "Escape") {
         event.stopPropagation();
@@ -1398,11 +1660,12 @@ var FmiWarningsCard = class extends i4 {
     if (removed.length > 0) {
       throw new Error(translate(browserLanguage(), "common.removed_options").replace("{options}", removed.join(", ")));
     }
+    const line = config.layout === "line";
     const least = minRows(config);
-    if (!validRows(config, least)) {
+    if (!line && !validRows(config, least)) {
       throw new Error(translate(browserLanguage(), "common.invalid_rows").replace("{min}", String(least)));
     }
-    if (!validHeight(config, least)) {
+    if (!line && !validHeight(config, least)) {
       throw new Error(translate(browserLanguage(), "common.invalid_height").replace("{min}", String(rowsHeight(least))));
     }
     if (!validListRows(config)) {
@@ -1411,17 +1674,23 @@ var FmiWarningsCard = class extends i4 {
     if (config.hide_scrollbar != null && typeof config.hide_scrollbar !== "boolean") {
       throw new Error(translate(browserLanguage(), "common.invalid_hide_scrollbar"));
     }
-    this.config = config.title?.trim() ? config : { ...config, title: void 0 };
+    if (config.layout != null && !LAYOUTS.includes(config.layout)) {
+      throw new Error(translate(browserLanguage(), "common.invalid_layout"));
+    }
+    this.config = typeof config.title === "string" && config.title.trim() ? config : { ...config, title: void 0 };
   }
   /** In units of 50 px, for a masonry view: the height it is held to, or its list full with two rows for the rest. */
   getCardSize() {
-    return cardSize(this.config ?? {});
+    return this.config?.layout === "line" ? 2 : cardSize(this.config ?? {});
   }
   /**
    * In a sections view the card takes a whole section by default. Below 9 columns, 214 px on a 320 px phone, a
    * row's name and time have too little room to read, so it is never narrower, nor held lower than its least rows.
    */
   getGridOptions() {
+    if (this.config?.layout === "line") {
+      return { columns: 12, min_columns: 6, rows: 1, min_rows: 1, max_rows: 1 };
+    }
     const rows = gridRows(this.config ?? {});
     return { columns: 12, min_columns: 9, min_rows: minRows(this.config ?? {}), ...rows === void 0 ? {} : { rows } };
   }
@@ -1439,6 +1708,7 @@ var FmiWarningsCard = class extends i4 {
     this.historyRead = void 0;
     this.resizes?.disconnect();
     cancelAnimationFrame(this.frame ?? 0);
+    this.stopFollowing();
   }
   shouldUpdate(changed) {
     const previous = changed.get("hass");
@@ -1462,8 +1732,9 @@ var FmiWarningsCard = class extends i4 {
       [...rowKeys(past.map(({ warning }) => ({ warning, active: false })))].map(([warning, key]) => [warning, `past:${key}`])
     );
     if (this.opened !== void 0 && ![...keys.values(), ...pastKeys.values()].includes(this.opened)) {
-      this.focusRows = this.renderRoot instanceof ShadowRoot && this.renderRoot.activeElement?.closest(".overlay") != null;
+      this.focusRows = this.renderRoot instanceof ShadowRoot && this.renderRoot.activeElement?.closest(".overlay, dialog.l-dialog") != null;
       this.opened = void 0;
+      this.stopFollowing();
     }
     this.list = { now, shown, keys, past, pastKeys };
   }
@@ -1518,6 +1789,9 @@ var FmiWarningsCard = class extends i4 {
     if (!this.hass || !this.config) {
       return A;
     }
+    if (this.config.layout === "line") {
+      return this.renderLine();
+    }
     const title = this.config.title;
     const held = !!this.heightStyle();
     const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", title ? "titled" : ""].filter(Boolean).join(" ");
@@ -1535,14 +1809,97 @@ var FmiWarningsCard = class extends i4 {
       this.measureSoon();
       markBar(this, this.renderRoot.querySelector(".look-scroll"));
     }
+    if (this.config?.layout === "line" && this.opened !== void 0) {
+      this.openDialog();
+    }
     if (this.focusOverlay) {
       this.focusOverlay = false;
       this.renderRoot.querySelector(".overlay .close")?.focus();
     }
     if (this.focusRows) {
       this.focusRows = false;
-      this.renderRoot.querySelector(".summary")?.focus();
+      this.renderRoot.querySelector(this.config?.layout === "line" ? "ha-card" : ".summary")?.focus();
     }
+  }
+  /**
+   * The line: the most severe warning in force, else the next to start, dimmed while it is still to come, with its time
+   * and how many more there are. With none, that there are none and the latest that has ended. A sensor that can't be
+   * read says so, quietly and with no disc.
+   */
+  renderLine() {
+    const entity = this.hass?.states[this.config.entity];
+    const message = !entity ? this.text("common.no_entity", { entity: this.config.entity }) : entity.state === "unavailable" || entity.state === "unknown" ? this.text("common.unavailable") : !isWarningsSensor(entity) ? this.text("common.not_warnings", { entity: this.config.entity }) : void 0;
+    if (message !== void 0) {
+      this.lineKey = void 0;
+      return this.line(A, b2`<span class="look-line-main l-muted" title=${message}>${message}</span>`, []);
+    }
+    const { now, shown, past } = this.list;
+    const severity = ({ warning: warning2 }) => LEVELS.indexOf(warning2.level);
+    const inForce = shown.filter(({ active: active2 }) => active2);
+    const first = inForce.length ? inForce.reduce((best, item) => severity(item) > severity(best) ? item : best) : shown[0];
+    if (!first) {
+      const latest = past[0];
+      this.lineKey = latest ? this.list.pastKeys.get(latest.warning) : void 0;
+      return this.line(
+        b2`<span class="look-disc l-quiet"><ha-icon icon="mdi:check-circle-outline"></ha-icon></span>`,
+        b2`<span class="look-line-main l-quiet">${this.text("common.no_warnings")}</span>`,
+        latest ? [{ long: `${latest.warning.event} ${this.ended(latest, now)}` }] : []
+      );
+    }
+    const { warning, active } = first;
+    this.lineKey = this.list.keys.get(warning);
+    const color = LEVEL_COLORS[warning.level].background;
+    const start = active || warning.onset === null ? this.text("common.now") : this.moment(warning.onset, now).split(" ")[0];
+    const others = shown.length - 1;
+    return this.line(
+      b2`<span class="look-disc ${active ? "" : "l-upcoming"}" style="--look-state:${color}"
+                ><ha-icon icon=${icon(warning)}></ha-icon><span class="visually-hidden">${this.text(`levels.${warning.level}`)}</span></span
+            >`,
+      b2`<span class="look-line-main ${active ? "" : "l-upcoming"}" title=${warning.event}>${warning.event}</span>`,
+      [
+        { long: this.period(warning, active, now), icon: "mdi:clock-outline", short: start },
+        ...others > 0 ? [{ long: this.text("line.more", { n: String(others) }), icon: "mdi:plus", short: others }] : []
+      ]
+    );
+  }
+  /** The line's card, which opens its warning at the card when it has one to open. */
+  line(disc, main, parts) {
+    const classes = ["as-line", "look-line", `look-fit-${this.lineFit.rest}`, this.lineKey ? "l-tap" : ""];
+    const key = this.lineKey;
+    const open = () => this.opened === key ? this.openDialog() : this.opened = key;
+    return b2`<ha-card
+                class=${classes.join(" ")}
+                role=${key ? "button" : A}
+                tabindex=${key ? "0" : A}
+                aria-haspopup=${key ? "dialog" : A}
+                @click=${() => key && open()}
+                @keydown=${(event) => {
+      if (key && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        open();
+      }
+    }}
+                >${disc} ${main} ${lineRest(parts, this.lineFit)}</ha-card
+            >${this.overlay(true)}`;
+  }
+  /**
+   * Opens the line's dialog once drawn, over the card: as wide as the card, or 320 px on a narrower one, from the card's
+   * top, or ending at its bottom where there is no room under it. It follows the card while the page scrolls.
+   */
+  openDialog() {
+    const dialog = this.renderRoot.querySelector("dialog.l-dialog");
+    if (!dialog || dialog.open) {
+      return;
+    }
+    dialog.showModal();
+    this.placeDialog();
+    window.addEventListener("resize", this.placeDialog);
+    window.addEventListener("scroll", this.placeDialog, true);
+    dialog.querySelector(".close")?.focus();
+  }
+  stopFollowing() {
+    window.removeEventListener("resize", this.placeDialog);
+    window.removeEventListener("scroll", this.placeDialog, true);
   }
   /** The timeline in a band of its own over the list, the warnings' rows and those that have ended, which scrolls when it is long. */
   content(entityId, held) {
@@ -1664,8 +2021,11 @@ var FmiWarningsCard = class extends i4 {
             ${typeof warning.probability === "number" ? b2`<div class="probability">${this.text("common.probability", { value: String(warning.probability) })}</div>` : A}
         </div>`;
   }
-  /** The opened warning over a held card, under its title, its details scrolling inside it when they are long. */
-  overlay() {
+  /**
+   * The opened warning over a held card, under its title, its details scrolling inside it when they are long. For the
+   * line, the same in a dialog at the card.
+   */
+  overlay(inDialog = false) {
     const { now, shown, keys, past, pastKeys } = this.list;
     const current = shown.find(({ warning: warning2 }) => keys.get(warning2) === this.opened);
     const ended = current ? void 0 : past.find(({ warning: warning2 }) => pastKeys.get(warning2) === this.opened);
@@ -1676,22 +2036,30 @@ var FmiWarningsCard = class extends i4 {
     const color = LEVEL_COLORS[warning.level].background;
     const level = this.text(`levels.${warning.level}`);
     const time = ended ? this.ended(ended, now) : this.period(warning, current.active, now);
-    return b2`
-            <div class="overlay" role="dialog" aria-label=${warning.event} tabindex="-1" @keydown=${this.overlayKey}>
-                <div class="overlay-head">
-                    <span class="stripe" style="background:${color}"></span>
-                    <ha-icon icon="${icon(warning)}" style="color:${color}"></ha-icon>
-                    <span class="overlay-title">
-                        <span class="name" title=${warning.event}>${warning.event}</span>
-                        <span class="time">${time}</span>
-                    </span>
-                    <button class="close" aria-label=${this.text("common.close")} @click=${() => this.close()}>
-                        <ha-icon icon="mdi:close"></ha-icon>
-                    </button>
-                </div>
-                <div class="overlay-body look-scroll">${this.details(warning, level)}</div>
+    const content = b2`<div class="overlay-head">
+                <span class="stripe" style="background:${color}"></span>
+                <ha-icon icon="${icon(warning)}" style="color:${color}"></ha-icon>
+                <span class="overlay-title">
+                    <span class="name" title=${warning.event}>${warning.event}</span>
+                    <span class="time">${time}</span>
+                </span>
+                <button
+                    class="close"
+                    aria-label=${this.text("common.close")}
+                    @click=${(event) => inDialog ? event.currentTarget.closest("dialog")?.close() : this.close()}
+                >
+                    <ha-icon icon="mdi:close"></ha-icon>
+                </button>
             </div>
-        `;
+            <div class="overlay-body look-scroll">${this.details(warning, level)}</div>`;
+    if (inDialog) {
+      return b2`<dialog class="l-dialog" aria-label=${warning.event} @close=${this.dialogClosed} @click=${this.dialogClick}>
+                ${content}
+            </dialog>`;
+    }
+    return b2`<div class="overlay" role="dialog" aria-label=${warning.event} tabindex="-1" @keydown=${this.overlayKey}>
+            ${content}
+        </div>`;
   }
   /** Closes the overlay, and gives the focus back to the row it was opened from. */
   close() {
@@ -1761,7 +2129,14 @@ var FmiWarningsCard = class extends i4 {
   }
   measureSoon() {
     cancelAnimationFrame(this.frame ?? 0);
-    this.frame = requestAnimationFrame(() => this.fillRows());
+    this.frame = requestAnimationFrame(() => this.config?.layout === "line" ? this.fitLine() : this.fillRows());
+  }
+  /** Measures the line, as `measureLine()` says. */
+  fitLine() {
+    const fit = measureLine(this.renderRoot, this.lineFit);
+    if (fit.rest !== this.lineFit.rest || fit.label !== this.lineFit.label) {
+      this.lineFit = fit;
+    }
   }
   /**
    * Following its content in a sections view, the card ends on a whole row, so the cards under it stay on the rows. What
@@ -1787,7 +2162,7 @@ var FmiWarningsCard = class extends i4 {
     const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
     if (!body) {
       const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
-      card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX)}px`;
+      card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX2)}px`;
       return;
     }
     const bodyBox = body.getBoundingClientRect();
@@ -1813,7 +2188,7 @@ var FmiWarningsCard = class extends i4 {
     const bodyBox = body.getBoundingClientRect();
     const content = body.scrollHeight > body.clientHeight ? body.scrollHeight : (body.lastElementChild?.getBoundingClientRect().bottom ?? bodyBox.top) - bodyBox.top;
     const packedRoom = bodyBox.height + (this.roomy ? packing : 0);
-    const roomy = content - SLACK_PX <= packedRoom - packing;
+    const roomy = content - SLACK_PX2 <= packedRoom - packing;
     if (roomy !== this.roomy) {
       this.roomy = roomy;
     }
@@ -1835,6 +2210,8 @@ var FmiWarningsCard = class extends i4 {
   static get styles() {
     return [
       lookScroll,
+      lookHeader,
+      lookLine,
       i`
                 :host {
                     display: block;
@@ -2204,8 +2581,66 @@ var FmiWarningsCard = class extends i4 {
                 }
 
                 .upcoming .summary ha-icon,
-                .upcoming .name {
+                .upcoming .name,
+                .l-upcoming {
                     opacity: 0.75;
+                }
+
+                .look-disc.l-quiet {
+                    --look-state: var(--success-color, #43a047);
+                }
+
+                .look-line-main.l-quiet {
+                    color: var(--success-color, #43a047);
+                }
+
+                .look-line-main.l-muted {
+                    color: var(--secondary-text-color);
+                }
+
+                .l-tap {
+                    cursor: pointer;
+                }
+
+                .l-tap:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: -2px;
+                }
+
+                /* The line's warning, opened over the card in the top layer, where no column or card clips it. */
+                dialog.l-dialog {
+                    position: fixed;
+                    inset: auto;
+                    margin: 0;
+                    box-sizing: border-box;
+                    flex-direction: column;
+                    max-height: min(70vh, 480px);
+                    padding: 4px 16px 16px;
+                    border: 1px solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
+                    border-radius: var(--ha-card-border-radius, 12px);
+                    background:
+                        linear-gradient(
+                            var(--ha-card-background, var(--card-background-color, #fff)),
+                            var(--ha-card-background, var(--card-background-color, #fff))
+                        ),
+                        var(--primary-background-color, #fff);
+                    color: var(--primary-text-color);
+                    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+                    animation: overlay-in var(--ha-animation-duration-normal, 250ms) ease;
+                }
+
+                dialog.l-dialog[open] {
+                    display: flex;
+                }
+
+                dialog.l-dialog::backdrop {
+                    background: rgba(0, 0, 0, 0.2);
+                }
+
+                @media (prefers-reduced-motion: reduce) {
+                    dialog.l-dialog {
+                        animation: none;
+                    }
                 }
 
                 /*
@@ -2417,6 +2852,9 @@ __decorateClass([
 __decorateClass([
   r5()
 ], FmiWarningsCard.prototype, "sliding", 2);
+__decorateClass([
+  r5()
+], FmiWarningsCard.prototype, "lineFit", 2);
 __decorateClass([
   r5()
 ], FmiWarningsCard.prototype, "roomy", 2);

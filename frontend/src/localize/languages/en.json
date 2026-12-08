@@ -8,6 +8,7 @@
         "invalid_height": "Invalid height. It must be a number of pixels, at least {min}.",
         "invalid_list_rows": "Invalid list_rows. It must be a whole number of at least 1.",
         "invalid_hide_scrollbar": "Invalid hide_scrollbar. It must be true or false.",
+        "invalid_layout": "Invalid layout. It must be full or line.",
         "no_entity": "Entity {entity} not found",
         "not_warnings": "{entity} is not a warnings sensor of the fmi integration",
         "unavailable": "The warnings are not available right now",
@@ -21,6 +22,9 @@
         "cancelled": "cancelled, {time}",
         "cancelled_untimed": "cancelled",
         "close": "Close"
+    },
+    "line": {
+        "more": "+{n} more"
     },
     "levels": {
         "yellow": "Yellow warning",
@@ -46,6 +50,10 @@
     "editor": {
         "entity": "Warnings sensor",
         "entity_helper": "A warnings sensor of the fmi integration",
+        "layout": "Layout",
+        "layout_helper": "Full shows every warning. Line is a single row with the warning that matters most.",
+        "layout_full": "Full",
+        "layout_line": "Line",
         "title": "Title",
         "show_timeline": "Show the timeline",
         "show_timeline_helper": "Today and the next two days, a bar for each warning",

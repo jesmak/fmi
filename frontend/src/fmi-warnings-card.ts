@@ -9,9 +9,10 @@ import type { CSSResultGroup, PropertyValues, TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { CARD_VERSION, FALLBACK_ICON, LEVEL_COLORS, PAST_COUNT, PAST_DAYS, TICK_MS, TYPE_ICONS } from "./const";
+import { CARD_VERSION, FALLBACK_ICON, LEVEL_COLORS, LEVELS, PAST_COUNT, PAST_DAYS, TICK_MS, TYPE_ICONS } from "./const";
 import "./editor";
-import { lookScroll, markBar } from "./look";
+import { lineRest, lookHeader, lookLine, lookScroll, markBar, measureLine } from "./look";
+import type { LineFit, LinePart } from "./look";
 import { ScrollFade, fadeStyles } from "./fade";
 import type { HomeAssistant } from "./hass";
 import {
@@ -28,12 +29,17 @@ import {
     wholeRows,
 } from "./list-size";
 import { browserLanguage, translate } from "./localize/localize";
+import { LAYOUTS } from "./types";
 import type { FmiWarningsCardConfig, Warning } from "./types";
 import { eventEntity, isWarningsSensor, moment, pastWarnings, timeline, visibleWarnings, warningsSensors } from "./warnings";
 import type { HistoryRow, Past, Shown } from "./warnings";
 
 /** Room for a height measured in fractions of a pixel, so content exactly a whole row high takes no more. */
 const SLACK_PX = 0.01;
+
+/** The line's dialog is never narrower, and keeps this far from the window's edges. */
+const DIALOG_MIN_PX = 320;
+const DIALOG_EDGE_PX = 8;
 
 /** A timeline lane's full height, the step of a bar with its name. */
 const LANE_PX = 32;
@@ -71,6 +77,11 @@ export class FmiWarningsCard extends LitElement {
     /** While a row slides open or shut, so the card's height follows the slide instead of HA's own transition. */
     @state() private sliding = false;
 
+    /** The key of the warning the line names, which a tap on it opens. */
+    private lineKey?: string;
+    /** How the line fits its width, as `measureLine()` measured it. */
+    @state() private lineFit: LineFit = { rest: "words", label: true };
+
     /** Held, whether the list still shows all of its rows under a timeline whose lanes each have their full height. */
     @state() private roomy = false;
     private slideTimer?: ReturnType<typeof setTimeout>;
@@ -104,11 +115,13 @@ export class FmiWarningsCard extends LitElement {
         if (removed.length > 0) {
             throw new Error(translate(browserLanguage(), "common.removed_options").replace("{options}", removed.join(", ")));
         }
+        // The line is always one row, so it reads neither.
+        const line = config.layout === "line";
         const least = minRows(config);
-        if (!validRows(config, least)) {
+        if (!line && !validRows(config, least)) {
             throw new Error(translate(browserLanguage(), "common.invalid_rows").replace("{min}", String(least)));
         }
-        if (!validHeight(config, least)) {
+        if (!line && !validHeight(config, least)) {
             throw new Error(translate(browserLanguage(), "common.invalid_height").replace("{min}", String(rowsHeight(least))));
         }
         if (!validListRows(config)) {
@@ -117,13 +130,16 @@ export class FmiWarningsCard extends LitElement {
         if (config.hide_scrollbar != null && typeof config.hide_scrollbar !== "boolean") {
             throw new Error(translate(browserLanguage(), "common.invalid_hide_scrollbar"));
         }
+        if (config.layout != null && !LAYOUTS.includes(config.layout)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_layout"));
+        }
         // A title of only spaces is a way to have none.
-        this.config = config.title?.trim() ? config : { ...config, title: undefined };
+        this.config = typeof config.title === "string" && config.title.trim() ? config : { ...config, title: undefined };
     }
 
     /** In units of 50 px, for a masonry view: the height it is held to, or its list full with two rows for the rest. */
     public getCardSize(): number {
-        return cardSize(this.config ?? {});
+        return this.config?.layout === "line" ? 2 : cardSize(this.config ?? {});
     }
 
     /**
@@ -131,6 +147,10 @@ export class FmiWarningsCard extends LitElement {
      * row's name and time have too little room to read, so it is never narrower, nor held lower than its least rows.
      */
     public getGridOptions(): Record<string, unknown> {
+        // The line is always one row, and six columns are enough for a name and its time.
+        if (this.config?.layout === "line") {
+            return { columns: 12, min_columns: 6, rows: 1, min_rows: 1, max_rows: 1 };
+        }
         const rows = gridRows(this.config ?? {});
         return { columns: 12, min_columns: 9, min_rows: minRows(this.config ?? {}), ...(rows === undefined ? {} : { rows }) };
     }
@@ -151,6 +171,7 @@ export class FmiWarningsCard extends LitElement {
         this.historyRead = undefined;
         this.resizes?.disconnect();
         cancelAnimationFrame(this.frame ?? 0);
+        this.stopFollowing();
     }
 
     protected shouldUpdate(changed: PropertyValues): boolean {
@@ -197,9 +218,12 @@ export class FmiWarningsCard extends LitElement {
             [...rowKeys(past.map(({ warning }) => ({ warning, active: false })))].map(([warning, key]) => [warning, `past:${key}`]),
         );
         if (this.opened !== undefined && ![...keys.values(), ...pastKeys.values()].includes(this.opened)) {
-            // An overlay that goes with its warning would take the focus with it, so it goes to the rows instead.
-            this.focusRows = this.renderRoot instanceof ShadowRoot && this.renderRoot.activeElement?.closest(".overlay") != null;
+            // An overlay or the line's dialog that goes with its warning would take the focus with it, so it goes to the rows
+            // or the line instead. The dialog goes without a close event, so it stops following the card here.
+            this.focusRows =
+                this.renderRoot instanceof ShadowRoot && this.renderRoot.activeElement?.closest(".overlay, dialog.l-dialog") != null;
             this.opened = undefined;
+            this.stopFollowing();
         }
         this.list = { now, shown, keys, past, pastKeys };
     }
@@ -257,6 +281,9 @@ export class FmiWarningsCard extends LitElement {
         if (!this.hass || !this.config) {
             return nothing;
         }
+        if (this.config.layout === "line") {
+            return this.renderLine();
+        }
         const title = this.config.title;
         const held = !!this.heightStyle();
         const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", title ? "titled" : ""]
@@ -277,15 +304,147 @@ export class FmiWarningsCard extends LitElement {
             this.measureSoon();
             markBar(this, this.renderRoot.querySelector<HTMLElement>(".look-scroll"));
         }
+        if (this.config?.layout === "line" && this.opened !== undefined) {
+            this.openDialog();
+        }
         if (this.focusOverlay) {
             this.focusOverlay = false;
             this.renderRoot.querySelector<HTMLElement>(".overlay .close")?.focus();
         }
         if (this.focusRows) {
             this.focusRows = false;
-            this.renderRoot.querySelector<HTMLElement>(".summary")?.focus();
+            this.renderRoot.querySelector<HTMLElement>(this.config?.layout === "line" ? "ha-card" : ".summary")?.focus();
         }
     }
+
+    /**
+     * The line: the most severe warning in force, else the next to start, dimmed while it is still to come, with its time
+     * and how many more there are. With none, that there are none and the latest that has ended. A sensor that can't be
+     * read says so, quietly and with no disc.
+     */
+    private renderLine(): TemplateResult {
+        const entity = this.hass?.states[this.config!.entity];
+        const message = !entity
+            ? this.text("common.no_entity", { entity: this.config!.entity })
+            : entity.state === "unavailable" || entity.state === "unknown"
+              ? this.text("common.unavailable")
+              : !isWarningsSensor(entity)
+                ? this.text("common.not_warnings", { entity: this.config!.entity })
+                : undefined;
+        if (message !== undefined) {
+            this.lineKey = undefined;
+            return this.line(nothing, html`<span class="look-line-main l-muted" title=${message}>${message}</span>`, []);
+        }
+        const { now, shown, past } = this.list;
+        const severity = ({ warning }: Shown) => LEVELS.indexOf(warning.level);
+        // The rows come in order of their start, so the first of the most severe in force is the one in force longest.
+        const inForce = shown.filter(({ active }) => active);
+        const first = inForce.length ? inForce.reduce((best, item) => (severity(item) > severity(best) ? item : best)) : shown[0];
+        if (!first) {
+            const latest = past[0];
+            this.lineKey = latest ? this.list.pastKeys.get(latest.warning) : undefined;
+            return this.line(
+                html`<span class="look-disc l-quiet"><ha-icon icon="mdi:check-circle-outline"></ha-icon></span>`,
+                html`<span class="look-line-main l-quiet">${this.text("common.no_warnings")}</span>`,
+                latest ? [{ long: `${latest.warning.event} ${this.ended(latest, now)}` }] : [],
+            );
+        }
+        const { warning, active } = first;
+        this.lineKey = this.list.keys.get(warning);
+        const color = LEVEL_COLORS[warning.level].background;
+        const start = active || warning.onset === null ? this.text("common.now") : this.moment(warning.onset, now).split(" ")[0];
+        const others = shown.length - 1;
+        return this.line(
+            html`<span class="look-disc ${active ? "" : "l-upcoming"}" style="--look-state:${color}"
+                ><ha-icon icon=${icon(warning)}></ha-icon><span class="visually-hidden">${this.text(`levels.${warning.level}`)}</span></span
+            >`,
+            html`<span class="look-line-main ${active ? "" : "l-upcoming"}" title=${warning.event}>${warning.event}</span>`,
+            [
+                { long: this.period(warning, active, now), icon: "mdi:clock-outline", short: start },
+                ...(others > 0 ? [{ long: this.text("line.more", { n: String(others) }), icon: "mdi:plus", short: others }] : []),
+            ],
+        );
+    }
+
+    /** The line's card, which opens its warning at the card when it has one to open. */
+    private line(disc: unknown, main: TemplateResult, parts: LinePart[]): TemplateResult {
+        const classes = ["as-line", "look-line", `look-fit-${this.lineFit.rest}`, this.lineKey ? "l-tap" : ""];
+        const key = this.lineKey;
+        // A dialog just closed by Escape tells so a moment later, so the same warning opened again before then opens here.
+        const open = () => (this.opened === key ? this.openDialog() : (this.opened = key));
+        return html`<ha-card
+                class=${classes.join(" ")}
+                role=${key ? "button" : nothing}
+                tabindex=${key ? "0" : nothing}
+                aria-haspopup=${key ? "dialog" : nothing}
+                @click=${() => key && open()}
+                @keydown=${(event: KeyboardEvent) => {
+                    if (key && (event.key === "Enter" || event.key === " ")) {
+                        event.preventDefault();
+                        open();
+                    }
+                }}
+                >${disc} ${main} ${lineRest(parts, this.lineFit)}</ha-card
+            >${this.overlay(true)}`;
+    }
+
+    /**
+     * Opens the line's dialog once drawn, over the card: as wide as the card, or 320 px on a narrower one, from the card's
+     * top, or ending at its bottom where there is no room under it. It follows the card while the page scrolls.
+     */
+    private openDialog(): void {
+        const dialog = this.renderRoot.querySelector<HTMLDialogElement>("dialog.l-dialog");
+        if (!dialog || dialog.open) {
+            return;
+        }
+        dialog.showModal();
+        this.placeDialog();
+        window.addEventListener("resize", this.placeDialog);
+        window.addEventListener("scroll", this.placeDialog, true);
+        dialog.querySelector<HTMLElement>(".close")?.focus();
+    }
+
+    private placeDialog = (): void => {
+        const dialog = this.renderRoot.querySelector<HTMLDialogElement>("dialog.l-dialog");
+        const card = this.renderRoot.querySelector<HTMLElement>("ha-card");
+        if (!dialog || !card) {
+            return;
+        }
+        const box = card.getBoundingClientRect();
+        const width = Math.min(Math.max(box.width, DIALOG_MIN_PX), window.innerWidth - 2 * DIALOG_EDGE_PX);
+        dialog.style.width = `${width}px`;
+        dialog.style.left = `${Math.min(Math.max(box.left, DIALOG_EDGE_PX), window.innerWidth - width - DIALOG_EDGE_PX)}px`;
+        const height = dialog.offsetHeight;
+        const top = box.top + height <= window.innerHeight - DIALOG_EDGE_PX ? box.top : box.bottom - height;
+        dialog.style.top = `${Math.max(top, DIALOG_EDGE_PX)}px`;
+    };
+
+    /** The dialog has closed, by its button, Escape or a tap outside it: the line takes the focus back. */
+    private dialogClosed = (event: Event): void => {
+        if ((event.currentTarget as HTMLDialogElement).open) {
+            return;
+        }
+        this.stopFollowing();
+        if (this.opened !== undefined) {
+            this.opened = undefined;
+            this.renderRoot.querySelector<HTMLElement>("ha-card")?.focus();
+        }
+    };
+
+    private stopFollowing(): void {
+        window.removeEventListener("resize", this.placeDialog);
+        window.removeEventListener("scroll", this.placeDialog, true);
+    }
+
+    /** A tap on the backdrop, outside the dialog's box, closes it. */
+    private dialogClick = (event: MouseEvent): void => {
+        const dialog = event.currentTarget as HTMLDialogElement;
+        const box = dialog.getBoundingClientRect();
+        const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+        if (event.target === dialog && outside) {
+            dialog.close();
+        }
+    };
 
     /** The timeline in a band of its own over the list, the warnings' rows and those that have ended, which scrolls when it is long. */
     private content(entityId: string, held: boolean): TemplateResult {
@@ -426,8 +585,11 @@ export class FmiWarningsCard extends LitElement {
         </div>`;
     }
 
-    /** The opened warning over a held card, under its title, its details scrolling inside it when they are long. */
-    private overlay(): TemplateResult | typeof nothing {
+    /**
+     * The opened warning over a held card, under its title, its details scrolling inside it when they are long. For the
+     * line, the same in a dialog at the card.
+     */
+    private overlay(inDialog = false): TemplateResult | typeof nothing {
         const { now, shown, keys, past, pastKeys } = this.list;
         const current = shown.find(({ warning }) => keys.get(warning) === this.opened);
         const ended = current ? undefined : past.find(({ warning }) => pastKeys.get(warning) === this.opened);
@@ -438,22 +600,30 @@ export class FmiWarningsCard extends LitElement {
         const color = LEVEL_COLORS[warning.level].background;
         const level = this.text(`levels.${warning.level}`);
         const time = ended ? this.ended(ended, now) : this.period(warning, current!.active, now);
-        return html`
-            <div class="overlay" role="dialog" aria-label=${warning.event} tabindex="-1" @keydown=${this.overlayKey}>
-                <div class="overlay-head">
-                    <span class="stripe" style="background:${color}"></span>
-                    <ha-icon icon="${icon(warning)}" style="color:${color}"></ha-icon>
-                    <span class="overlay-title">
-                        <span class="name" title=${warning.event}>${warning.event}</span>
-                        <span class="time">${time}</span>
-                    </span>
-                    <button class="close" aria-label=${this.text("common.close")} @click=${() => this.close()}>
-                        <ha-icon icon="mdi:close"></ha-icon>
-                    </button>
-                </div>
-                <div class="overlay-body look-scroll">${this.details(warning, level)}</div>
+        const content = html`<div class="overlay-head">
+                <span class="stripe" style="background:${color}"></span>
+                <ha-icon icon="${icon(warning)}" style="color:${color}"></ha-icon>
+                <span class="overlay-title">
+                    <span class="name" title=${warning.event}>${warning.event}</span>
+                    <span class="time">${time}</span>
+                </span>
+                <button
+                    class="close"
+                    aria-label=${this.text("common.close")}
+                    @click=${(event: Event) => (inDialog ? (event.currentTarget as HTMLElement).closest("dialog")?.close() : this.close())}
+                >
+                    <ha-icon icon="mdi:close"></ha-icon>
+                </button>
             </div>
-        `;
+            <div class="overlay-body look-scroll">${this.details(warning, level)}</div>`;
+        if (inDialog) {
+            return html`<dialog class="l-dialog" aria-label=${warning.event} @close=${this.dialogClosed} @click=${this.dialogClick}>
+                ${content}
+            </dialog>`;
+        }
+        return html`<div class="overlay" role="dialog" aria-label=${warning.event} tabindex="-1" @keydown=${this.overlayKey}>
+            ${content}
+        </div>`;
     }
 
     private overlayKey = (event: KeyboardEvent): void => {
@@ -570,7 +740,15 @@ export class FmiWarningsCard extends LitElement {
 
     private measureSoon(): void {
         cancelAnimationFrame(this.frame ?? 0);
-        this.frame = requestAnimationFrame(() => this.fillRows());
+        this.frame = requestAnimationFrame(() => (this.config?.layout === "line" ? this.fitLine() : this.fillRows()));
+    }
+
+    /** Measures the line, as `measureLine()` says. */
+    private fitLine(): void {
+        const fit = measureLine(this.renderRoot, this.lineFit);
+        if (fit.rest !== this.lineFit.rest || fit.label !== this.lineFit.label) {
+            this.lineFit = fit;
+        }
     }
 
     /**
@@ -655,6 +833,8 @@ export class FmiWarningsCard extends LitElement {
     static get styles(): CSSResultGroup {
         return [
             lookScroll,
+            lookHeader,
+            lookLine,
             css`
                 :host {
                     display: block;
@@ -1024,8 +1204,66 @@ export class FmiWarningsCard extends LitElement {
                 }
 
                 .upcoming .summary ha-icon,
-                .upcoming .name {
+                .upcoming .name,
+                .l-upcoming {
                     opacity: 0.75;
+                }
+
+                .look-disc.l-quiet {
+                    --look-state: var(--success-color, #43a047);
+                }
+
+                .look-line-main.l-quiet {
+                    color: var(--success-color, #43a047);
+                }
+
+                .look-line-main.l-muted {
+                    color: var(--secondary-text-color);
+                }
+
+                .l-tap {
+                    cursor: pointer;
+                }
+
+                .l-tap:focus-visible {
+                    outline: 2px solid var(--primary-color);
+                    outline-offset: -2px;
+                }
+
+                /* The line's warning, opened over the card in the top layer, where no column or card clips it. */
+                dialog.l-dialog {
+                    position: fixed;
+                    inset: auto;
+                    margin: 0;
+                    box-sizing: border-box;
+                    flex-direction: column;
+                    max-height: min(70vh, 480px);
+                    padding: 4px 16px 16px;
+                    border: 1px solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
+                    border-radius: var(--ha-card-border-radius, 12px);
+                    background:
+                        linear-gradient(
+                            var(--ha-card-background, var(--card-background-color, #fff)),
+                            var(--ha-card-background, var(--card-background-color, #fff))
+                        ),
+                        var(--primary-background-color, #fff);
+                    color: var(--primary-text-color);
+                    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+                    animation: overlay-in var(--ha-animation-duration-normal, 250ms) ease;
+                }
+
+                dialog.l-dialog[open] {
+                    display: flex;
+                }
+
+                dialog.l-dialog::backdrop {
+                    background: rgba(0, 0, 0, 0.2);
+                }
+
+                @media (prefers-reduced-motion: reduce) {
+                    dialog.l-dialog {
+                        animation: none;
+                    }
                 }
 
                 /*

@@ -8,6 +8,7 @@
         "invalid_height": "Virheellinen height. Sen on oltava luku pikseleinä, vähintään {min}.",
         "invalid_list_rows": "Virheellinen list_rows. Sen on oltava kokonaisluku, vähintään 1.",
         "invalid_hide_scrollbar": "Virheellinen hide_scrollbar. Sen on oltava true tai false.",
+        "invalid_layout": "Virheellinen layout. Sen on oltava full tai line.",
         "no_entity": "Entiteettiä {entity} ei löydy",
         "not_warnings": "{entity} ei ole fmi-integraation varoitusanturi",
         "unavailable": "Varoitukset eivät ole juuri nyt saatavilla",
@@ -21,6 +22,9 @@
         "cancelled": "peruttu, {time}",
         "cancelled_untimed": "peruttu",
         "close": "Sulje"
+    },
+    "line": {
+        "more": "+{n} muuta"
     },
     "levels": {
         "yellow": "Keltainen varoitus",
@@ -46,6 +50,10 @@
     "editor": {
         "entity": "Varoitusanturi",
         "entity_helper": "fmi-integraation varoitusanturi",
+        "layout": "Asettelu",
+        "layout_helper": "Täysi näyttää kaikki varoitukset. Rivi on yksi ainoa rivi, jossa on tärkein varoitus.",
+        "layout_full": "Täysi",
+        "layout_line": "Rivi",
         "title": "Otsikko",
         "show_timeline": "Näytä aikajana",
         "show_timeline_helper": "Tämä päivä ja kaksi seuraavaa, palkki kullekin varoitukselle",
