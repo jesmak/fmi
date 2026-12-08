@@ -1,5 +1,6 @@
 """Lightning near a place: reading FMI's strikes, the circle around the place, the sensors and the strike entities."""
 
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from homeassistant.config_entries import SOURCE_RECONFIGURE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from test_warning_entities import FakeApi as FakeFeed
 from test_weather import NOW, TAMPERE
 
 from custom_components.fmi_open_data.const import (
@@ -23,6 +25,7 @@ from custom_components.fmi_open_data.const import (
     STRUCTURE_VERSION,
     SUBENTRY_PLACE,
 )
+from custom_components.fmi_open_data.diagnostics import async_get_config_entry_diagnostics
 from custom_components.fmi_open_data.lightning import bearing, bounding_box, strikes_near
 from custom_components.fmi_open_data.session import FMIException, FMISession
 
@@ -254,7 +257,9 @@ async def test_the_latest_strike_is_kept_when_fmi_is_down_at_start(hass: HomeAss
     assert stored.extra_data.as_dict()["native_value"]["isoformat"] == earlier.isoformat()
 
 
-async def test_switching_lightning_off_removes_its_sensors(hass: HomeAssistant, freezer, session: FakeSession):
+async def test_switching_lightning_off_removes_its_sensors(hass: HomeAssistant, freezer, session: FakeSession, monkeypatch):
+    # The place follows the wind warnings instead, as a place has to follow something.
+    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda: FakeFeed([]))
     entry = await _setup(hass, freezer)
     [subentry] = entry.subentries.values()
 
@@ -347,7 +352,26 @@ async def test_a_place_can_follow_lightning_alone(hass: HomeAssistant, freezer, 
     await hass.async_block_till_done()
 
     assert result["reason"] == "reconfigure_successful"
-    assert entry.subentries[subentry.subentry_id].data[CONF_LIGHTNING] == {"radius_km": 25, "window_minutes": 120, "strikes": False}
+    stored = entry.subentries[subentry.subentry_id].data[CONF_LIGHTNING]
+    assert stored == {"radius_km": 25, "window_minutes": 120, "strikes": False}
+    # Whole numbers, as the form's numbers come as floats and would show as 25.0 in it.
+    assert type(stored["radius_km"]) is int
+    assert type(stored["window_minutes"]) is int
     # Only the strike 10 km away is within 25 km.
     assert hass.states.get("sensor.tampere_lightning_strikes").state == "1"
     assert hass.states.get("sensor.tampere_lightning_strikes").attributes["window_minutes"] == 120
+
+
+async def test_the_diagnostics_count_the_strikes_without_their_places(hass: HomeAssistant, freezer, session: FakeSession):
+    entry = await _setup(hass, freezer)
+
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+
+    [place] = diagnostics["subentries"]
+    [lightning] = [coordinator for coordinator in place["coordinators"] if coordinator["kind"] == "lightning"]
+    assert set(lightning["data"]) == {"strikes", "latest"}
+    assert lightning["data"]["strikes"] == int(hass.states.get("sensor.tampere_lightning_strikes").state)
+    assert lightning["data"]["latest"] is not None
+    text = json.dumps(diagnostics)
+    for private in ["61.58", "23.76", "distance", "bearing"]:
+        assert private not in text, private

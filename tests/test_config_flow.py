@@ -6,7 +6,7 @@ import pytest
 import voluptuous as vol
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from test_no_data import FakeApi, _setup
 
 from custom_components.fmi_open_data.config_flow import FORECAST_FIELDS, STALE_DATA_SCHEMA
@@ -50,6 +50,16 @@ async def test_changing_the_stale_data_settings_applies_to_the_sensors(hass: Hom
     state = hass.states.get(stale_sensor)
     assert state.state == "off"
     assert state.attributes["no_data_issue_hours"] == 120
+
+
+async def test_the_stale_data_form_refuses_a_limit_of_nothing(hass: HomeAssistant, monkeypatch):
+    entry = await _setup(hass, monkeypatch, FakeApi(age=timedelta(hours=1)), **{CONF_NO_DATA_ISSUE_HOURS: 24})
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(result["flow_id"], {CONF_NO_DATA_ISSUE: True, CONF_NO_DATA_ISSUE_HOURS: 0})
+
+    assert entry.options[CONF_NO_DATA_ISSUE_HOURS] == 24
 
 
 def test_a_stale_limit_is_at_least_an_hour():
