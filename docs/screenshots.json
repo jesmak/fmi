@@ -58879,6 +58879,15 @@
             }
         },
         {
+            "name": "warnings-line",
+            "width": 400,
+            "card": {
+                "type": "custom:fmi-warnings-card",
+                "entity": "sensor.lahti_warning_level",
+                "layout": "line"
+            }
+        },
+        {
             "name": "warning-map",
             "width": 1000,
             "row": "Päijät-Häme",

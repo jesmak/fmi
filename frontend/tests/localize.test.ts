@@ -2,7 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { LEVELS, TYPE_ICONS } from "../src/const";
 import { LANGUAGE_CODES, translate } from "../src/localize/localize";
+import { LAYOUTS } from "../src/types";
 
 // The tests run from the repository root.
 const FOLDER = join(process.cwd(), "src", "localize", "languages");
@@ -29,6 +31,29 @@ describe("languages", () => {
 
     it.each(LANGUAGE_CODES.filter((code) => code !== "en"))("%s has the same keys as English", (code) => {
         expect(keys(language(code)).sort()).toEqual(keys(language("en")).sort());
+    });
+
+    it("have every key the code names", () => {
+        const english = keys(language("en"));
+        const source = join(process.cwd(), "src");
+        const named = readdirSync(source)
+            .filter((file) => file.endsWith(".ts") && file !== "fade.ts")
+            .flatMap((file) => [
+                ...readFileSync(join(source, file), "utf8").matchAll(/"((?:common|editor|levels|line|types)\.[a-z_A-Z]+)"/g),
+            ])
+            .map((match) => match[1]);
+        expect(named.length).toBeGreaterThan(15);
+        // The keys put together from parts: a level's and a type's name, and the editor's labels, helpers and choices.
+        // fade.ts is shared, and its scroll indicator choices are for the cards whose editor offers them, which this one doesn't.
+        const built = [
+            ...LEVELS.map((level) => `levels.${level}`),
+            ...Object.keys(TYPE_ICONS).map((type) => `types.${type}`),
+            ...["entity", "layout", "title", "show_timeline", "show_past", "list_rows"].map((field) => `editor.${field}`),
+            ...["entity", "layout", "show_timeline", "show_past", "list_rows"].map((field) => `editor.${field}_helper`),
+            ...LAYOUTS.map((layout) => `editor.layout_${layout}`),
+        ];
+        const missing = [...new Set([...named, ...built])].filter((key) => !english.includes(key));
+        expect(missing).toEqual([]);
     });
 
     it("fall back to English for a text a language lacks, and to the key for one nobody has", () => {

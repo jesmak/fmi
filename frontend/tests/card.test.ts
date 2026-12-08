@@ -491,6 +491,14 @@ describe("the editor", () => {
         document.body.innerHTML = "";
     });
 
+    it("leaves the title, the timeline and the list's rows out for the line, and the default layout out of the configuration", async () => {
+        const { form, saved } = await editor({ layout: "line" });
+        const names = form.schema.map((entry) => entry.name);
+        expect(names).toEqual(["entity", "layout", "show_past"]);
+        form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, layout: "full" } } }));
+        expect(saved).toEqual([{ type: "custom:fmi-warnings-card", entity: ENTITY }]);
+    });
+
     it("offers the list's rows last while the card follows its content, leaving the default out of the configuration", async () => {
         const { form, saved } = await editor({});
         const names = form.schema.map((entry) => entry.name);
@@ -602,6 +610,24 @@ describe("the warnings that have ended", () => {
         await Promise.resolve();
         await element.updateComplete;
     }
+
+    it("names the latest that has ended on the line while none is in force", async () => {
+        const element = await card(withHistory(hass("none", []), [ENDED, CANCELLED]), { entity: ENTITY, layout: "line" });
+        await settled(element);
+        const root = element.shadowRoot!;
+        expect(text(root.querySelector(".look-line-main"))).toBe("Ei varoituksia");
+        expect(text(root.querySelector(".look-rest-long"))).toBe("Tuulivaroitus maa-alueille peruttu, ke 5.00");
+    });
+
+    it("names none of them on the line with show_past off", async () => {
+        const state = withHistory(hass("none", []), [ENDED, CANCELLED]);
+        const element = await card(state, { entity: ENTITY, layout: "line", show_past: false });
+        await settled(element);
+        const root = element.shadowRoot!;
+        expect(text(root.querySelector(".look-line-main"))).toBe("Ei varoituksia");
+        expect(text(root.querySelector(".look-rest-long"))).toBe("");
+        expect(root.querySelector("ha-card")?.getAttribute("role")).toBeNull();
+    });
 
     it("lists them under the check when nothing is in force, the cancelled one with its start", async () => {
         const state = withHistory(hass("none", []), [ENDED, CANCELLED]);
@@ -815,5 +841,173 @@ describe("a held card", () => {
         const element = await card(hass("orange", warnings), { entity: ENTITY, height: 248 });
         const lanes = element.shadowRoot!.querySelector(".band .lanes")!;
         expect([...lanes.classList].filter((name) => name !== "lanes").join(" ")).toBe(packed);
+    });
+});
+
+describe("the line layout", () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval"] });
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+        document.body.innerHTML = "";
+    });
+
+    const LINE = { entity: ENTITY, layout: "line" };
+    const said = (root: ShadowRoot) => [text(root.querySelector(".look-line-main")), text(root.querySelector(".look-rest-long"))];
+    // A yellow warning in force since the morning, which the orange one in force outranks.
+    const ICE: Warning = { ...PEDESTRIANS, onset: "2026-10-19T08:00:00+03:00", expires: "2026-10-19T20:00:00+03:00" };
+
+    it("is one row, at least six columns wide", async () => {
+        const element = await card(hass("orange", [WIND]), LINE);
+        expect(element.getGridOptions()).toEqual({ columns: 12, min_columns: 6, rows: 1, min_rows: 1, max_rows: 1 });
+        expect(element.getCardSize()).toBe(2);
+    });
+
+    it("names the most severe warning in force, its time and how many more there are", async () => {
+        const root = (await card(hass("orange", [ICE, PEDESTRIANS, WIND]), LINE)).shadowRoot!;
+        expect(said(root)).toEqual(["Tuulivaroitus maa-alueille", "nyt – ti 3.00 · +2 muuta"]);
+        expect(root.querySelector(".look-line-main.l-upcoming")).toBeNull();
+        expect(root.querySelector(".look-disc ha-icon")?.getAttribute("icon")).toBe("mdi:weather-windy");
+    });
+
+    it("names the next to start, dimmed, while none is in force", async () => {
+        const root = (await card(hass("none", [PEDESTRIANS]), LINE)).shadowRoot!;
+        expect(said(root)).toEqual(["Jalankulkusäävaroitus", "ti 6.00 – ti 12.00"]);
+        expect(root.querySelector(".look-line-main.l-upcoming")).not.toBeNull();
+    });
+
+    it("says there are none, with nothing after it when there is no history", async () => {
+        const root = (await card(hass("none", []), LINE)).shadowRoot!;
+        expect(said(root)).toEqual(["Ei varoituksia", ""]);
+    });
+
+    it("says quietly that the sensor can't be read, with no disc", async () => {
+        const root = (await card(hass("unavailable"), LINE)).shadowRoot!;
+        expect(text(root.querySelector(".look-line-main.l-muted"))).toBe("Varoitukset eivät ole juuri nyt saatavilla");
+        expect(root.querySelector(".look-disc")).toBeNull();
+    });
+
+    it("opens its warning in a dialog at the card from a tap or Enter, and gives the focus back when it closes", async () => {
+        const element = await card(hass("orange", [ICE, PEDESTRIANS, WIND]), LINE);
+        const root = element.shadowRoot!;
+        const line = root.querySelector<HTMLElement>("ha-card")!;
+        expect(line.getAttribute("role")).toBe("button");
+        line.click();
+        await element.updateComplete;
+        const dialog = root.querySelector<HTMLDialogElement>("dialog.l-dialog")!;
+        expect(text(dialog.querySelector(".overlay-title"))).toBe("Tuulivaroitus maa-alueille nyt – ti 3.00");
+        expect(text(dialog.querySelector(".impacts"))).toBe(WIND.impacts);
+        dialog.close();
+        await element.updateComplete;
+        expect(root.querySelector("dialog")).toBeNull();
+        expect(root.activeElement).toBe(root.querySelector("ha-card"));
+        line.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+        await element.updateComplete;
+        expect(root.querySelector("dialog.l-dialog")).not.toBeNull();
+    });
+
+    it("opens from Space too, and closes from a tap on the backdrop but not from one inside", async () => {
+        const element = await card(hass("orange", [WIND]), LINE);
+        const root = element.shadowRoot!;
+        root.querySelector("ha-card")!.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
+        await element.updateComplete;
+        const dialog = root.querySelector<HTMLDialogElement>("dialog.l-dialog")!;
+        expect(dialog.open).toBe(true);
+        dialog.getBoundingClientRect = () => new DOMRect(10, 100, 320, 200);
+        const tap = (target: Element, x: number, y: number) =>
+            target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
+        // A click the keyboard makes inside it has no place, 0 and 0, outside the dialog's box.
+        tap(dialog.querySelector(".overlay-body")!, 0, 0);
+        tap(dialog, 50, 150);
+        expect(dialog.open).toBe(true);
+        tap(dialog, 400, 150);
+        await element.updateComplete;
+        expect(root.querySelector("dialog")).toBeNull();
+    });
+
+    it("opens again at once after Escape, whose close event comes a moment after the dialog has closed", async () => {
+        const element = await card(hass("orange", [WIND]), LINE);
+        const root = element.shadowRoot!;
+        const line = root.querySelector<HTMLElement>("ha-card")!;
+        line.click();
+        await element.updateComplete;
+        const dialog = root.querySelector<HTMLDialogElement>("dialog.l-dialog")!;
+        // Escape has closed it, and its close event is still on its way.
+        dialog.removeAttribute("open");
+        line.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+        await element.updateComplete;
+        expect(dialog.open).toBe(true);
+        dialog.dispatchEvent(new Event("close"));
+        await element.updateComplete;
+        expect(root.querySelector<HTMLDialogElement>("dialog.l-dialog")?.open).toBe(true);
+    });
+
+    it("places the dialog at the card, at least 320 px wide and inside the window, ending at the card's bottom near the window's", async () => {
+        const element = await card(hass("orange", [WIND]), LINE);
+        const root = element.shadowRoot!;
+        const line = root.querySelector<HTMLElement>("ha-card")!;
+        vi.spyOn(window, "innerWidth", "get").mockReturnValue(400);
+        vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
+        const place = async (box: DOMRect) => {
+            line.getBoundingClientRect = () => box;
+            line.click();
+            await element.updateComplete;
+            const dialog = root.querySelector<HTMLDialogElement>("dialog.l-dialog")!;
+            Object.defineProperty(dialog, "offsetHeight", { configurable: true, value: 300 });
+            window.dispatchEvent(new Event("resize"));
+            const { left, top, width } = dialog.style;
+            dialog.close();
+            await element.updateComplete;
+            return [left, top, width];
+        };
+        expect(await place(new DOMRect(20, 100, 360, 56))).toEqual(["20px", "100px", "360px"]);
+        // A narrow card near the window's right edge: 320 px wide, kept 8 px inside the window.
+        expect(await place(new DOMRect(250, 100, 140, 56))).toEqual(["72px", "100px", "320px"]);
+        // No room under the card: the dialog ends at its bottom.
+        expect(await place(new DOMRect(20, 600, 360, 56))).toEqual(["20px", "356px", "360px"]);
+    });
+
+    it("gives the focus back to the line, and stops following it, when its warning ends while open", async () => {
+        const element = await card(hass("orange", [WIND]), LINE);
+        const root = element.shadowRoot!;
+        root.querySelector<HTMLElement>("ha-card")!.click();
+        await element.updateComplete;
+        expect(root.activeElement?.classList.contains("close")).toBe(true);
+        const removed = vi.spyOn(window, "removeEventListener");
+        element.hass = hass("none", []);
+        await element.updateComplete;
+        expect(root.querySelector("dialog")).toBeNull();
+        expect(root.activeElement).toBe(root.querySelector("ha-card"));
+        expect(removed.mock.calls.map(([type]) => type)).toEqual(expect.arrayContaining(["resize", "scroll"]));
+    });
+
+    it("takes no rows or height, which the line doesn't read, as wrong", () => {
+        const element = document.createElement("fmi-warnings-card") as FmiWarningsCard;
+        expect(() =>
+            element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY, layout: "line", rows: 1, height: 56 } as never),
+        ).not.toThrow();
+        expect(() => element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY, rows: 1 } as never)).toThrow();
+    });
+
+    it("is nothing to tap when there is no warning to open", async () => {
+        const root = (await card(hass("none", []), LINE)).shadowRoot!;
+        const line = root.querySelector<HTMLElement>("ha-card")!;
+        expect(line.getAttribute("role")).toBeNull();
+        line.click();
+        await (root.host as FmiWarningsCard).updateComplete;
+        expect(root.querySelector("dialog")).toBeNull();
+    });
+
+    it("takes a title that isn't text as none", () => {
+        const element = document.createElement("fmi-warnings-card") as FmiWarningsCard;
+        expect(() => element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY, title: 2026 } as never)).not.toThrow();
+    });
+
+    it("refuses an unknown layout", () => {
+        const element = document.createElement("fmi-warnings-card") as FmiWarningsCard;
+        expect(() => element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY, layout: "compact" } as never)).toThrow(/layout/);
     });
 });
