@@ -504,7 +504,7 @@ describe("the editor", () => {
     it("leaves the title, the timeline and the list's rows out for the line, and the default layout out of the configuration", async () => {
         const { form, saved } = await editor({ layout: "line" });
         const names = form.schema.map((entry) => entry.name);
-        expect(names).toEqual(["entity", "layout", "show_past"]);
+        expect(names).toEqual(["layout", "entity", "show_past"]);
         form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, layout: "full" } } }));
         expect(saved).toEqual([{ type: "custom:fmi-warnings-card", entity: ENTITY }]);
     });

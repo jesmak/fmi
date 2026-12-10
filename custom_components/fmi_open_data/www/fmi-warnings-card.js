@@ -733,6 +733,26 @@ var TYPE_ICONS = {
 };
 var FALLBACK_ICON = "mdi:alert-outline";
 
+// src/editor-parts.ts
+function helperOf(text, name) {
+  const key = `editor.${name}_helper`;
+  const helper = text(key);
+  return helper === key ? void 0 : helper;
+}
+function dropdown(name, values, text) {
+  return {
+    name,
+    required: true,
+    selector: { select: { mode: "dropdown", options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })) } }
+  };
+}
+function layoutField(layouts, text) {
+  return dropdown("layout", layouts, text);
+}
+function listRowsField(held) {
+  return held ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, step: 1, mode: "box" } } }];
+}
+
 // src/list-size.ts
 var ROW_PX = 56;
 var ROW_GAP_PX = 8;
@@ -860,7 +880,7 @@ var en_default = {
     show_past: "Show ended warnings",
     show_past_helper: "The last three warnings that ended or were cancelled in 30 days",
     list_rows: "Greatest height of the list, in rows",
-    list_rows_helper: "The rows are those of a sections view. Meant for a card whose height adjusts by itself. With this you can limit how tall the card gets."
+    list_rows_helper: "Rows mean the rows of a sections view. A list longer than this scrolls."
   }
 };
 
@@ -928,7 +948,7 @@ var fi_default = {
     show_past: "N\xE4yt\xE4 p\xE4\xE4ttyneet",
     show_past_helper: "Kolme viimeisint\xE4 p\xE4\xE4ttynytt\xE4 tai peruttua varoitusta 30 p\xE4iv\xE4n ajalta",
     list_rows: "Listan suurin korkeus rivein\xE4",
-    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivik\xE4sitett\xE4. Tarkoitettu k\xE4ytett\xE4v\xE4ksi, kun kortin korkeus s\xE4\xE4tyy automaattisesti. T\xE4ll\xE4 asetuksella voit rajoittaa kortin enimm\xE4iskorkeutta."
+    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivej\xE4. T\xE4t\xE4 pidempi lista vierii."
   }
 };
 
@@ -1118,20 +1138,15 @@ var DEFAULTS = {
 function schema(hass, config, text) {
   const line = config.layout === "line";
   return [
-    { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
-    {
-      name: "layout",
-      required: true,
-      selector: { select: { mode: "dropdown", options: LAYOUTS.map((value) => ({ value, label: text(`editor.layout_${value}`) })) } }
-    },
+    layoutField(LAYOUTS, text),
     ...line ? [] : [
       { name: "title", selector: { text: {} } },
-      { name: "icon", selector: { icon: {} } },
-      { name: "show_timeline", selector: { boolean: {} } }
+      { name: "icon", selector: { icon: {} } }
     ],
+    { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
+    ...line ? [] : [{ name: "show_timeline", selector: { boolean: {} } }],
     { name: "show_past", selector: { boolean: {} } },
-    // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-    ...line || heightStyle(config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]
+    ...line ? [] : listRowsField(heightStyle(config, "grid") !== "")
   ];
 }
 var FmiWarningsCardEditor = class extends i4 {
@@ -1176,9 +1191,7 @@ var FmiWarningsCardEditor = class extends i4 {
     return translate(this.language(), key);
   }
   helper(name) {
-    const key = `editor.${name}_helper`;
-    const helper = translate(this.language(), key);
-    return helper === key ? void 0 : helper;
+    return helperOf((key) => this.text(key), name);
   }
   language() {
     return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
