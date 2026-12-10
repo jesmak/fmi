@@ -61,6 +61,6 @@
         "show_past": "Näytä päättyneet",
         "show_past_helper": "Kolme viimeisintä päättynyttä tai peruttua varoitusta 30 päivän ajalta",
         "list_rows": "Listan suurin korkeus riveinä",
-        "list_rows_helper": "Riveillä tarkoitetaan osiot-näkymän rivikäsitettä. Tarkoitettu käytettäväksi, kun kortin korkeus säätyy automaattisesti. Tällä asetuksella voit rajoittaa kortin enimmäiskorkeutta."
+        "list_rows_helper": "Riveillä tarkoitetaan osiot-näkymän rivejä. Tätä pidempi lista vierii."
     }
 }

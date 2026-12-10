@@ -1,5 +1,5 @@
 /**
- * The card's visual editor: the warnings sensor, the layout, the title and its icon, the timeline, the warnings that have ended and
+ * The card's visual editor: the layout, the title and its icon, the warnings sensor, the timeline, the warnings that have ended and
  * the list's greatest height. The line leaves out the title, the icon, the timeline and the list's height. `rows`, `height` and
  * `hide_scrollbar` are set in YAML only.
  */
@@ -7,6 +7,7 @@ import { LitElement, html, nothing } from "lit";
 import type { TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 
+import { helperOf, layoutField, listRowsField } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { DEFAULT_LIST_ROWS, heightStyle } from "./list-size";
 import { browserLanguage, translate } from "./localize/localize";
@@ -29,22 +30,17 @@ function schema(hass: HomeAssistant, config: FmiWarningsCardConfig, text: (key: 
     // The line has no title, timeline or list. It names the latest warning that has ended while none is in force.
     const line = config.layout === "line";
     return [
-        { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
-        {
-            name: "layout",
-            required: true,
-            selector: { select: { mode: "dropdown", options: LAYOUTS.map((value) => ({ value, label: text(`editor.layout_${value}`) })) } },
-        },
+        layoutField(LAYOUTS, text),
         ...(line
             ? []
             : [
                   { name: "title", selector: { text: {} } },
                   { name: "icon", selector: { icon: {} } },
-                  { name: "show_timeline", selector: { boolean: {} } },
               ]),
+        { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
+        ...(line ? [] : [{ name: "show_timeline", selector: { boolean: {} } }]),
         { name: "show_past", selector: { boolean: {} } },
-        // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-        ...(line || heightStyle(config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]),
+        ...(line ? [] : listRowsField(heightStyle(config, "grid") !== "")),
     ];
 }
 
@@ -94,9 +90,7 @@ export class FmiWarningsCardEditor extends LitElement {
     }
 
     private helper(name: string): string | undefined {
-        const key = `editor.${name}_helper`;
-        const helper = translate(this.language(), key);
-        return helper === key ? undefined : helper;
+        return helperOf((key) => this.text(key), name);
     }
 
     private language(): string {
