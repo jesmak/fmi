@@ -1,6 +1,6 @@
 /**
- * The card's visual editor: the warnings sensor, the layout, the title, the timeline, the warnings that have ended and
- * the list's greatest height. The line leaves out the title, the timeline and the list's height. `rows`, `height` and
+ * The card's visual editor: the warnings sensor, the layout, the title and its icon, the timeline, the warnings that have ended and
+ * the list's greatest height. The line leaves out the title, the icon, the timeline and the list's height. `rows`, `height` and
  * `hide_scrollbar` are set in YAML only.
  */
 import { LitElement, html, nothing } from "lit";
@@ -39,6 +39,7 @@ function schema(hass: HomeAssistant, config: FmiWarningsCardConfig, text: (key: 
             ? []
             : [
                   { name: "title", selector: { text: {} } },
+                  { name: "icon", selector: { icon: {} } },
                   { name: "show_timeline", selector: { boolean: {} } },
               ]),
         { name: "show_past", selector: { boolean: {} } },
@@ -75,6 +76,9 @@ export class FmiWarningsCardEditor extends LitElement {
         const config: FmiWarningsCardConfig = { ...event.detail.value };
         if (!config.title?.trim()) {
             delete config.title;
+        }
+        if (!config.icon) {
+            delete config.icon;
         }
         // The defaults are shown in the form but left out of the configuration.
         for (const [key, value] of Object.entries(DEFAULTS)) {

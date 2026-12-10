@@ -309,7 +309,7 @@ describe("fmi-warnings-card", () => {
     it("puts the title and the timeline's band ahead of the body when held, and only the rows in it", async () => {
         const element = await card(hass("orange", [WIND, PEDESTRIANS]), { entity: ENTITY, title: "Varoitukset", height: 200 });
         const haCard = element.shadowRoot!.querySelector("ha-card")!;
-        expect([...haCard.children].map((child) => child.classList[0])).toEqual(["card-title", "band", "body"]);
+        expect([...haCard.children].map((child) => child.classList[0])).toEqual(["look-header", "band", "body"]);
         expect([...haCard.querySelector(".band")!.children].map((child) => child.className)).toEqual(["timeline"]);
         expect([...haCard.querySelector(".body")!.children].map((child) => child.className)).toEqual(["rows"]);
         expect([...haCard.querySelector(".rows")!.children].map((child) => child.classList.contains("row"))).toEqual([true, true]);
@@ -324,6 +324,16 @@ describe("fmi-warnings-card", () => {
     it("follows the clock chosen in the user's profile", async () => {
         const state = { ...hass("orange", [WIND]), locale: { language: "en", time_zone: "server", time_format: "24" } } as HomeAssistant;
         expect(text((await card(state)).shadowRoot!.querySelector(".time"))).toBe("now – Tue 03:00");
+    });
+
+    it("puts the icon in a disc before the title, and has a header for an icon alone", async () => {
+        const titled = (await card(hass("orange", [WIND]), { entity: ENTITY, title: "Varoitukset", icon: "mdi:alert" })).shadowRoot!;
+        expect(titled.querySelector(".look-header .look-disc ha-icon")!.getAttribute("icon")).toBe("mdi:alert");
+        const alone = (await card(hass("orange", [WIND]), { entity: ENTITY, icon: "mdi:alert" })).shadowRoot!;
+        expect(alone.querySelector(".look-header .look-disc")).not.toBeNull();
+        expect(alone.querySelector("ha-card")!.classList.contains("titled")).toBe(true);
+        const none = (await card(hass("orange", [WIND]), { entity: ENTITY })).shadowRoot!;
+        expect(none.querySelector(".look-header")).toBeNull();
     });
 
     it("leaves the timeline out when asked to", async () => {
@@ -355,7 +365,7 @@ describe("fmi-warnings-card", () => {
     it("carries the whole title and each warning's name as a tooltip, as either may be cut short", async () => {
         const element = await card(hass("orange", [WIND, PEDESTRIANS]), { entity: ENTITY, title: "Varoitukset", height: 300 });
         const root = element.shadowRoot!;
-        expect(root.querySelector(".card-title")!.getAttribute("title")).toBe("Varoitukset");
+        expect(root.querySelector(".look-title")!.getAttribute("title")).toBe("Varoitukset");
         expect([...root.querySelectorAll(".name")].map((name) => name.getAttribute("title"))).toEqual([WIND.event, PEDESTRIANS.event]);
     });
 

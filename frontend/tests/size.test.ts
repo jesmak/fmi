@@ -149,12 +149,21 @@ describe("the card's size", () => {
 });
 
 describe("filling the rows of a sections view", () => {
-    it("ends on the whole row its content needs, the room left over at its end", async () => {
+    it("ends on the whole row its content needs, the room left over in its gaps", async () => {
         const element = await card({}, "grid");
-        // 120 to the list, a list of 100 and 17 under it: 237 px, on four rows of 248.
+        // 120 to the list, a list of 100 and 17 under it: 237 px, on four rows of 248. The 11 px left over, less half a pixel,
+        // go to the gap between the timeline and the list, as the card has no title.
         fill(element, 120, 100);
         expect(one(element, "ha-card").style.minHeight).toBe("248px");
-        expect(one(element, ".body").style.maxHeight).toBe("");
+        expect(one(element, "ha-card").style.getPropertyValue("--grow")).toBe("10.5px");
+        expect(one(element, ".body").style.maxHeight).toBe("none");
+    });
+
+    it("grows a gap by 12 px at most", async () => {
+        const element = await card({}, "grid");
+        // 120 to the list, a list of 50 and 17 under it: 187 px, on three rows of 184 is too few, so four of 248.
+        fill(element, 120, 50);
+        expect(one(element, "ha-card").style.getPropertyValue("--grow")).toBe("12px");
     });
 
     it("takes no more rows for content a whole row high, give or take a fraction of a pixel", async () => {
@@ -169,6 +178,7 @@ describe("filling the rows of a sections view", () => {
         fill(element, 120, 300, 64);
         expect(one(element, "ha-card").style.minHeight).toBe("248px");
         expect(one(element, ".body").style.maxHeight).toBe("111px");
+        expect(one(element, "ha-card").style.getPropertyValue("--grow")).toBe("");
     });
 
     it("counts a row sliding open at its end", async () => {
@@ -205,7 +215,11 @@ describe("filling the rows of a sections view", () => {
 
 describe("a held card's timeline", () => {
     /** Gives a held card's list a box `shown` px high with content `content` px tall, measures it and redraws. */
+    // The boxes given are those of rows that haven't grown, so what the last measure gave them is taken back first.
     async function measure(element: FmiWarningsCard, shown: number, content: number): Promise<boolean> {
+        const haCard = one(element, "ha-card");
+        haCard.style.removeProperty("--grow");
+        haCard.style.removeProperty("--row-grow");
         const body = one(element, ".body");
         box(body, 100, shown);
         box(body.lastElementChild!, 100 + Math.min(content, shown) - 32, 32);
@@ -226,6 +240,23 @@ describe("a held card's timeline", () => {
         // Content that grows past the room packs them again, and stays packed in the room that gives back.
         expect(await measure(element, 118, 130)).toBe(true);
         expect(await measure(element, 150, 130)).toBe(true);
+    });
+
+    it("gives a held card's spare room to its gaps first, then to its rows, and keeps the rest under them", async () => {
+        const element = await card({ rows: 6 }, "grid");
+        const haCard = one(element, "ha-card");
+        const rows = element.shadowRoot!.querySelectorAll(".summary").length;
+        // 20 px to spare: the one gap, between the timeline and the list, takes 12, and the rows share the rest less half a pixel.
+        await measure(element, 150, 130);
+        expect(haCard.style.getPropertyValue("--grow")).toBe("12px");
+        expect(parseFloat(haCard.style.getPropertyValue("--row-grow"))).toBeCloseTo((20 - 12 - 0.5) / rows, 1);
+        // 100 px to spare fills every gap and row, and leaves the rest under them.
+        await measure(element, 150, 50);
+        expect(haCard.style.getPropertyValue("--row-grow")).toBe("8px");
+        // A list that scrolls has nothing to spare.
+        await measure(element, 150, 200);
+        expect(haCard.style.getPropertyValue("--grow")).toBe("");
+        expect(haCard.style.getPropertyValue("--row-grow")).toBe("");
     });
 
     it("keeps a following card's lanes full, and a held card's packed until it has measured its room", async () => {

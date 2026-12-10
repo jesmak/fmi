@@ -43,6 +43,10 @@ const DIALOG_EDGE_PX = 8;
 
 /** A timeline lane's full height, the step of a bar with its name. */
 const LANE_PX = 32;
+/** The most a gap between the card's parts grows by when the content leaves room under it. */
+const GROW_PX = 12;
+/** The most a warning's row grows by once the gaps have grown all they can. */
+const ROW_GROW_PX = 8;
 
 export class FmiWarningsCard extends LitElement {
     @property({ attribute: false }) public hass?: HomeAssistant;
@@ -133,8 +137,12 @@ export class FmiWarningsCard extends LitElement {
         if (config.layout != null && !LAYOUTS.includes(config.layout)) {
             throw new Error(translate(browserLanguage(), "common.invalid_layout"));
         }
-        // A title of only spaces is a way to have none.
-        this.config = typeof config.title === "string" && config.title.trim() ? config : { ...config, title: undefined };
+        // A title of only spaces is a way to have none, as is an icon that is no text.
+        this.config = {
+            ...config,
+            title: typeof config.title === "string" && config.title.trim() ? config.title : undefined,
+            icon: typeof config.icon === "string" && config.icon.trim() ? config.icon : undefined,
+        };
     }
 
     /** In units of 50 px, for a masonry view: the height it is held to, or its list full with two rows for the rest. */
@@ -284,15 +292,22 @@ export class FmiWarningsCard extends LitElement {
         if (this.config.layout === "line") {
             return this.renderLine();
         }
-        const title = this.config.title;
+        const { title, icon } = this.config;
         const held = !!this.heightStyle();
-        const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", title ? "titled" : ""]
+        const headed = !!(title || icon);
+        const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", headed ? "titled" : ""]
             .filter(Boolean)
             .join(" ");
+        // With no title and no icon there is no header at all.
+        const header = headed
+            ? html`<div class="look-header">
+                  ${icon ? html`<span class="look-disc"><ha-icon icon=${icon}></ha-icon></span>` : nothing}
+                  <h1 class="look-title" title=${title ?? ""}>${title ?? ""}</h1>
+              </div>`
+            : nothing;
         return html`
             <ha-card class=${classes} style=${this.cardStyle()}>
-                ${title ? html`<h1 class="card-title" title=${title}>${title}</h1>` : nothing} ${this.content(this.config.entity, held)}
-                ${held ? this.overlay() : nothing}
+                ${header} ${this.content(this.config.entity, held)} ${held ? this.overlay() : nothing}
             </ha-card>
         `;
     }
@@ -762,39 +777,68 @@ export class FmiWarningsCard extends LitElement {
             return;
         }
         const body = card.querySelector<HTMLElement>(":scope > .body");
-        if (this.layout !== "grid" || this.heightStyle()) {
-            card.style.minHeight = "";
-            body?.style.removeProperty("max-height");
-            if (this.heightStyle()) {
-                this.fitLanes(body);
-            }
-            return;
-        }
         const box = card.getBoundingClientRect();
         const style = getComputedStyle(card);
         const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
+        // Every measure below is taken as if the gaps and rows hadn't grown, so what they are given doesn't feed back into it.
+        const parts = [...card.children].filter((part) => !part.classList.contains("overlay"));
+        // The gaps between the card's parts down to the list, or to the last part without one, and the one inside the list.
+        const gapsAbove = Math.max(body ? parts.indexOf(body) : parts.length - 1, 0);
+        const gapsInside = body?.querySelector(":scope > .rows + .past") ? 1 : 0;
+        const lines = body?.querySelectorAll(".summary").length ?? 0;
+        const spare = { gaps: gapsAbove + gapsInside, lines };
+        const grow = px(card.style.getPropertyValue("--grow"));
+        const above = gapsAbove * grow;
+        const inside = gapsInside * grow + lines * px(card.style.getPropertyValue("--row-grow"));
+        const end = body
+            ? (body.lastElementChild?.getBoundingClientRect().bottom ?? box.top)
+            : (parts.at(-1)?.getBoundingClientRect().bottom ?? box.top);
+        const last = end - (body ? inside : above);
+        if (this.layout !== "grid" || this.heightStyle()) {
+            card.style.minHeight = "";
+            body?.style.removeProperty("max-height");
+            if (!this.heightStyle()) {
+                setSpare(card, 0, spare);
+                return;
+            }
+            this.fitLanes(body, above, inside);
+            if (!body) {
+                setSpare(card, box.bottom - foot - last, spare);
+                return;
+            }
+            const bodyBox = body.getBoundingClientRect();
+            const content = body.scrollHeight > body.clientHeight ? body.scrollHeight - inside : last - bodyBox.top;
+            setSpare(card, bodyBox.height + above - content, spare);
+            return;
+        }
         if (!body) {
-            const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
-            card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX)}px`;
+            const height = wholeRows(last - box.top + foot - SLACK_PX);
+            card.style.minHeight = `${height}px`;
+            setSpare(card, height - (last - box.top + foot), spare);
             return;
         }
         const bodyBox = body.getBoundingClientRect();
         // A scroll height is a whole number, so a list that shows all of its content is measured by its box.
-        const tall = (body.scrollHeight > body.clientHeight ? body.scrollHeight : bodyBox.height) + slideLeft(body);
-        const fill = filledHeights(bodyBox.top - box.top + foot, tall, listHeight(this.config ?? {}));
+        const tall = (body.scrollHeight > body.clientHeight ? body.scrollHeight : bodyBox.height) + slideLeft(body) - inside;
+        const rest = bodyBox.top - box.top + foot - above;
+        const fill = filledHeights(rest, tall, listHeight(this.config ?? {}));
         card.style.minHeight = `${fill.card}px`;
         if (fill.list === undefined) {
-            body.style.removeProperty("max-height");
+            // The list shows all of its rows, so it isn't held to its greatest height, which what it grows by could pass.
+            body.style.maxHeight = "none";
+            setSpare(card, fill.card - rest - tall, spare);
         } else {
             body.style.maxHeight = `${fill.list}px`;
+            setSpare(card, 0, spare);
         }
     }
 
     /**
      * Held, the timeline's lanes get their full height when the list still shows all of its rows under them, and share one
-     * lane's height otherwise. The room is counted as it would be packed, so the answer doesn't change with the choice.
+     * lane's height otherwise. The room is counted as it would be packed, so the answer doesn't change with the choice, and
+     * without what the gaps have grown by above the list and inside it.
      */
-    private fitLanes(body: HTMLElement | null): void {
+    private fitLanes(body: HTMLElement | null, above: number, inside: number): void {
         const lanes = this.renderRoot.querySelectorAll(".lanes > .lane").length;
         if (!body || lanes < 2) {
             return;
@@ -802,10 +846,10 @@ export class FmiWarningsCard extends LitElement {
         const packing = (lanes - 1) * LANE_PX;
         const bodyBox = body.getBoundingClientRect();
         const content =
-            body.scrollHeight > body.clientHeight
+            (body.scrollHeight > body.clientHeight
                 ? body.scrollHeight
-                : (body.lastElementChild?.getBoundingClientRect().bottom ?? bodyBox.top) - bodyBox.top;
-        const packedRoom = bodyBox.height + (this.roomy ? packing : 0);
+                : (body.lastElementChild?.getBoundingClientRect().bottom ?? bodyBox.top) - bodyBox.top) - inside;
+        const packedRoom = bodyBox.height + above + (this.roomy ? packing : 0);
         const roomy = content - SLACK_PX <= packedRoom - packing;
         if (roomy !== this.roomy) {
             this.roomy = roomy;
@@ -897,12 +941,9 @@ export class FmiWarningsCard extends LitElement {
                     max-height: var(--list);
                 }
 
-                .card-title {
+                /* The shared header's title is a heading here, without a heading's margins. */
+                h1.look-title {
                     margin: 0;
-                    font-size: 20px;
-                    font-weight: var(--ha-font-weight-normal, 400);
-                    line-height: 32px;
-                    overflow-wrap: anywhere;
                 }
 
                 .message {
@@ -918,13 +959,6 @@ export class FmiWarningsCard extends LitElement {
                     color: var(--secondary-text-color);
                 }
 
-                /* Held to a height, the title keeps to one line, cut short with its whole text as a tooltip. */
-                ha-card.held .card-title {
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                }
-
                 /* The icon's circle is drawn 2px inside its box, so the box moves left to line the circle up with the title. */
                 .empty ha-icon {
                     flex: none;
@@ -932,9 +966,17 @@ export class FmiWarningsCard extends LitElement {
                     color: var(--success-color, #43a047);
                 }
 
-                /* The warnings that have ended keep apart from the line, even with no room left over. */
-                .empty + .body {
-                    margin-top: 8px;
+                /*
+                 * The gaps between the parts grow by --grow while the content leaves room under it. The list keeps apart from
+                 * the timeline and the warnings that have ended from the line, even with no room left over.
+                 */
+                ha-card > :not(:first-child, .overlay) {
+                    margin-top: var(--grow, 0px);
+                }
+
+                ha-card > .band + .body,
+                ha-card > .empty + .body {
+                    margin-top: calc(8px + var(--grow, 0px));
                 }
 
                 /* The label at now and the days make one step, each lane another. */
@@ -1080,7 +1122,7 @@ export class FmiWarningsCard extends LitElement {
                 .stripe {
                     flex: none;
                     width: 4px;
-                    margin: 8px 0;
+                    margin: calc(8px + var(--row-grow, 0px) / 2) 0;
                     border-radius: 2px;
                 }
 
@@ -1097,7 +1139,7 @@ export class FmiWarningsCard extends LitElement {
                     align-items: center;
                     gap: 10px;
                     width: 100%;
-                    padding: 4px 0;
+                    padding: calc(4px + var(--row-grow, 0px) / 2) 0;
                     border: none;
                     background: none;
                     color: inherit;
@@ -1271,14 +1313,29 @@ export class FmiWarningsCard extends LitElement {
                  * 4 px from the panel's sides and bottom, and the name as much room under it, to the first lit row, as over it.
                  */
                 .past {
-                    margin-top: 10px;
                     padding: 0 8px 2px;
                     border-radius: 10px;
                     background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
                 }
 
-                .empty + .body > .past {
+                .rows + .past {
+                    margin-top: calc(10px + var(--grow, 0px));
+                }
+
+                /*
+                 * The bar starts and ends where the rows' text does, 4 px inside the first and last rows and more as they grow, and is level with
+                 * the edge of the panel of warnings that have ended where that panel starts or ends the list.
+                 */
+                .body::-webkit-scrollbar-track {
+                    margin-block: calc(4px + var(--row-grow, 0px) / 2);
+                }
+
+                .body:has(> .past:first-child)::-webkit-scrollbar-track {
                     margin-top: 0;
+                }
+
+                .body:has(> .past:last-child)::-webkit-scrollbar-track {
+                    margin-bottom: 0;
                 }
 
                 .past-label {
@@ -1481,6 +1538,27 @@ function slideLeft(body: HTMLElement): number {
             : 0;
         return sum + end - expander.getBoundingClientRect().height;
     }, 0);
+}
+
+/**
+ * Gives the room the content leaves under it to the gaps between the card's parts, each growing by up to 12 px, and what
+ * is more to the warnings' rows, each growing by up to 8 px, so a card its content doesn't fill exactly has no hole at
+ * its end. What is still more stays under the last part. Each share is rounded down to 1/64 px and half a pixel is left
+ * unplaced, so the card can't bounce between two heights.
+ */
+function setSpare(card: HTMLElement, room: number, { gaps, lines }: { gaps: number; lines: number }): void {
+    const share = (left: number, count: number, most: number) =>
+        count > 0 && left > 0 ? Math.min(most, Math.floor((left / count) * 64) / 64) : 0;
+    const grow = share(room - 0.5, gaps, GROW_PX);
+    const rowGrow = share(room - 0.5 - grow * gaps, lines, ROW_GROW_PX);
+    for (const [name, value] of [
+        ["--grow", grow],
+        ["--row-grow", rowGrow],
+    ] as const) {
+        if (px(card.style.getPropertyValue(name)) !== value) {
+            card.style.setProperty(name, `${value}px`);
+        }
+    }
 }
 
 function px(value: string): number {

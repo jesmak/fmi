@@ -24,6 +24,8 @@ export interface Warning {
 export interface FmiWarningsCardConfig extends LovelaceCardConfig, SizeConfig {
     entity: string;
     title?: string;
+    /** An icon in a disc before the title. */
+    icon?: string;
     show_timeline?: boolean;
     /** The last few warnings that have ended or were cancelled, under those in force. On unless false. */
     show_past?: boolean;

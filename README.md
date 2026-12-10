@@ -392,6 +392,7 @@ or panel view, or a stack or other card the card is inside, even in a sections v
 | `entity`         | string  | A place's [warning level](#warning-level) sensor                                                                                             | required |
 | `layout`         | string  | `full`, or `line` for a single row ([The line](#the-line))                                                                                   | `full`   |
 | `title`          | string  | A title above the warnings                                                                                                                   |          |
+| `icon`           | string  | An icon in a disc before the title, such as `mdi:alert-outline`. With no title and no icon there is no header                                |          |
 | `show_timeline`  | boolean | The timeline of today and the next two days above the rows                                                                                   | `true`   |
 | `show_past`      | boolean | The last three warnings that have [ended or were cancelled](#warnings-that-have-ended) in 30 days, under the rows                            | `true`   |
 | `list_rows`      | number  | The greatest height of the warnings' list in rows of 64 pixels, past which it scrolls under the timeline, while the card follows its content | `4`      |
