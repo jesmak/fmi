@@ -55,6 +55,7 @@
         "layout_full": "Täysi",
         "layout_line": "Rivi",
         "title": "Otsikko",
+        "icon": "Kuvake",
         "show_timeline": "Näytä aikajana",
         "show_timeline_helper": "Tämä päivä ja kaksi seuraavaa, palkki kullekin varoitukselle",
         "show_past": "Näytä päättyneet",

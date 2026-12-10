@@ -854,6 +854,7 @@ var en_default = {
     layout_full: "Full",
     layout_line: "Line",
     title: "Title",
+    icon: "Icon",
     show_timeline: "Show the timeline",
     show_timeline_helper: "Today and the next two days, a bar for each warning",
     show_past: "Show ended warnings",
@@ -921,6 +922,7 @@ var fi_default = {
     layout_full: "T\xE4ysi",
     layout_line: "Rivi",
     title: "Otsikko",
+    icon: "Kuvake",
     show_timeline: "N\xE4yt\xE4 aikajana",
     show_timeline_helper: "T\xE4m\xE4 p\xE4iv\xE4 ja kaksi seuraavaa, palkki kullekin varoitukselle",
     show_past: "N\xE4yt\xE4 p\xE4\xE4ttyneet",
@@ -1124,6 +1126,7 @@ function schema(hass, config, text) {
     },
     ...line ? [] : [
       { name: "title", selector: { text: {} } },
+      { name: "icon", selector: { icon: {} } },
       { name: "show_timeline", selector: { boolean: {} } }
     ],
     { name: "show_past", selector: { boolean: {} } },
@@ -1158,6 +1161,9 @@ var FmiWarningsCardEditor = class extends i4 {
     const config = { ...event.detail.value };
     if (!config.title?.trim()) {
       delete config.title;
+    }
+    if (!config.icon) {
+      delete config.icon;
     }
     for (const [key, value] of Object.entries(DEFAULTS)) {
       if (config[key] === value || config[key] === void 0 || config[key] === null) {
@@ -1558,6 +1564,8 @@ var SLACK_PX2 = 0.01;
 var DIALOG_MIN_PX = 320;
 var DIALOG_EDGE_PX = 8;
 var LANE_PX = 32;
+var GROW_PX = 12;
+var ROW_GROW_PX = 8;
 var FmiWarningsCard = class extends i4 {
   constructor() {
     super();
@@ -1677,7 +1685,11 @@ var FmiWarningsCard = class extends i4 {
     if (config.layout != null && !LAYOUTS.includes(config.layout)) {
       throw new Error(translate(browserLanguage(), "common.invalid_layout"));
     }
-    this.config = typeof config.title === "string" && config.title.trim() ? config : { ...config, title: void 0 };
+    this.config = {
+      ...config,
+      title: typeof config.title === "string" && config.title.trim() ? config.title : void 0,
+      icon: typeof config.icon === "string" && config.icon.trim() ? config.icon : void 0
+    };
   }
   /** In units of 50 px, for a masonry view: the height it is held to, or its list full with two rows for the rest. */
   getCardSize() {
@@ -1792,13 +1804,17 @@ var FmiWarningsCard = class extends i4 {
     if (this.config.layout === "line") {
       return this.renderLine();
     }
-    const title = this.config.title;
+    const { title, icon: icon2 } = this.config;
     const held = !!this.heightStyle();
-    const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", title ? "titled" : ""].filter(Boolean).join(" ");
+    const headed = !!(title || icon2);
+    const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", headed ? "titled" : ""].filter(Boolean).join(" ");
+    const header = headed ? b2`<div class="look-header">
+                  ${icon2 ? b2`<span class="look-disc"><ha-icon icon=${icon2}></ha-icon></span>` : A}
+                  <h1 class="look-title" title=${title ?? ""}>${title ?? ""}</h1>
+              </div>` : A;
     return b2`
             <ha-card class=${classes} style=${this.cardStyle()}>
-                ${title ? b2`<h1 class="card-title" title=${title}>${title}</h1>` : A} ${this.content(this.config.entity, held)}
-                ${held ? this.overlay() : A}
+                ${header} ${this.content(this.config.entity, held)} ${held ? this.overlay() : A}
             </ha-card>
         `;
   }
@@ -2149,45 +2165,69 @@ var FmiWarningsCard = class extends i4 {
       return;
     }
     const body = card.querySelector(":scope > .body");
-    if (this.layout !== "grid" || this.heightStyle()) {
-      card.style.minHeight = "";
-      body?.style.removeProperty("max-height");
-      if (this.heightStyle()) {
-        this.fitLanes(body);
-      }
-      return;
-    }
     const box = card.getBoundingClientRect();
     const style = getComputedStyle(card);
     const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
+    const parts = [...card.children].filter((part) => !part.classList.contains("overlay"));
+    const gapsAbove = Math.max(body ? parts.indexOf(body) : parts.length - 1, 0);
+    const gapsInside = body?.querySelector(":scope > .rows + .past") ? 1 : 0;
+    const lines = body?.querySelectorAll(".summary").length ?? 0;
+    const spare = { gaps: gapsAbove + gapsInside, lines };
+    const grow = px(card.style.getPropertyValue("--grow"));
+    const above = gapsAbove * grow;
+    const inside = gapsInside * grow + lines * px(card.style.getPropertyValue("--row-grow"));
+    const end = body ? body.lastElementChild?.getBoundingClientRect().bottom ?? box.top : parts.at(-1)?.getBoundingClientRect().bottom ?? box.top;
+    const last = end - (body ? inside : above);
+    if (this.layout !== "grid" || this.heightStyle()) {
+      card.style.minHeight = "";
+      body?.style.removeProperty("max-height");
+      if (!this.heightStyle()) {
+        setSpare(card, 0, spare);
+        return;
+      }
+      this.fitLanes(body, above, inside);
+      if (!body) {
+        setSpare(card, box.bottom - foot - last, spare);
+        return;
+      }
+      const bodyBox2 = body.getBoundingClientRect();
+      const content = body.scrollHeight > body.clientHeight ? body.scrollHeight - inside : last - bodyBox2.top;
+      setSpare(card, bodyBox2.height + above - content, spare);
+      return;
+    }
     if (!body) {
-      const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
-      card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX2)}px`;
+      const height = wholeRows(last - box.top + foot - SLACK_PX2);
+      card.style.minHeight = `${height}px`;
+      setSpare(card, height - (last - box.top + foot), spare);
       return;
     }
     const bodyBox = body.getBoundingClientRect();
-    const tall = (body.scrollHeight > body.clientHeight ? body.scrollHeight : bodyBox.height) + slideLeft(body);
-    const fill = filledHeights(bodyBox.top - box.top + foot, tall, listHeight(this.config ?? {}));
+    const tall = (body.scrollHeight > body.clientHeight ? body.scrollHeight : bodyBox.height) + slideLeft(body) - inside;
+    const rest = bodyBox.top - box.top + foot - above;
+    const fill = filledHeights(rest, tall, listHeight(this.config ?? {}));
     card.style.minHeight = `${fill.card}px`;
     if (fill.list === void 0) {
-      body.style.removeProperty("max-height");
+      body.style.maxHeight = "none";
+      setSpare(card, fill.card - rest - tall, spare);
     } else {
       body.style.maxHeight = `${fill.list}px`;
+      setSpare(card, 0, spare);
     }
   }
   /**
    * Held, the timeline's lanes get their full height when the list still shows all of its rows under them, and share one
-   * lane's height otherwise. The room is counted as it would be packed, so the answer doesn't change with the choice.
+   * lane's height otherwise. The room is counted as it would be packed, so the answer doesn't change with the choice, and
+   * without what the gaps have grown by above the list and inside it.
    */
-  fitLanes(body) {
+  fitLanes(body, above, inside) {
     const lanes = this.renderRoot.querySelectorAll(".lanes > .lane").length;
     if (!body || lanes < 2) {
       return;
     }
     const packing = (lanes - 1) * LANE_PX;
     const bodyBox = body.getBoundingClientRect();
-    const content = body.scrollHeight > body.clientHeight ? body.scrollHeight : (body.lastElementChild?.getBoundingClientRect().bottom ?? bodyBox.top) - bodyBox.top;
-    const packedRoom = bodyBox.height + (this.roomy ? packing : 0);
+    const content = (body.scrollHeight > body.clientHeight ? body.scrollHeight : (body.lastElementChild?.getBoundingClientRect().bottom ?? bodyBox.top) - bodyBox.top) - inside;
+    const packedRoom = bodyBox.height + above + (this.roomy ? packing : 0);
     const roomy = content - SLACK_PX2 <= packedRoom - packing;
     if (roomy !== this.roomy) {
       this.roomy = roomy;
@@ -2274,12 +2314,9 @@ var FmiWarningsCard = class extends i4 {
                     max-height: var(--list);
                 }
 
-                .card-title {
+                /* The shared header's title is a heading here, without a heading's margins. */
+                h1.look-title {
                     margin: 0;
-                    font-size: 20px;
-                    font-weight: var(--ha-font-weight-normal, 400);
-                    line-height: 32px;
-                    overflow-wrap: anywhere;
                 }
 
                 .message {
@@ -2295,13 +2332,6 @@ var FmiWarningsCard = class extends i4 {
                     color: var(--secondary-text-color);
                 }
 
-                /* Held to a height, the title keeps to one line, cut short with its whole text as a tooltip. */
-                ha-card.held .card-title {
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                }
-
                 /* The icon's circle is drawn 2px inside its box, so the box moves left to line the circle up with the title. */
                 .empty ha-icon {
                     flex: none;
@@ -2309,9 +2339,17 @@ var FmiWarningsCard = class extends i4 {
                     color: var(--success-color, #43a047);
                 }
 
-                /* The warnings that have ended keep apart from the line, even with no room left over. */
-                .empty + .body {
-                    margin-top: 8px;
+                /*
+                 * The gaps between the parts grow by --grow while the content leaves room under it. The list keeps apart from
+                 * the timeline and the warnings that have ended from the line, even with no room left over.
+                 */
+                ha-card > :not(:first-child, .overlay) {
+                    margin-top: var(--grow, 0px);
+                }
+
+                ha-card > .band + .body,
+                ha-card > .empty + .body {
+                    margin-top: calc(8px + var(--grow, 0px));
                 }
 
                 /* The label at now and the days make one step, each lane another. */
@@ -2457,7 +2495,7 @@ var FmiWarningsCard = class extends i4 {
                 .stripe {
                     flex: none;
                     width: 4px;
-                    margin: 8px 0;
+                    margin: calc(8px + var(--row-grow, 0px) / 2) 0;
                     border-radius: 2px;
                 }
 
@@ -2474,7 +2512,7 @@ var FmiWarningsCard = class extends i4 {
                     align-items: center;
                     gap: 10px;
                     width: 100%;
-                    padding: 4px 0;
+                    padding: calc(4px + var(--row-grow, 0px) / 2) 0;
                     border: none;
                     background: none;
                     color: inherit;
@@ -2648,14 +2686,29 @@ var FmiWarningsCard = class extends i4 {
                  * 4 px from the panel's sides and bottom, and the name as much room under it, to the first lit row, as over it.
                  */
                 .past {
-                    margin-top: 10px;
                     padding: 0 8px 2px;
                     border-radius: 10px;
                     background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
                 }
 
-                .empty + .body > .past {
+                .rows + .past {
+                    margin-top: calc(10px + var(--grow, 0px));
+                }
+
+                /*
+                 * The bar starts and ends where the rows' text does, 4 px inside the first and last rows and more as they grow, and is level with
+                 * the edge of the panel of warnings that have ended where that panel starts or ends the list.
+                 */
+                .body::-webkit-scrollbar-track {
+                    margin-block: calc(4px + var(--row-grow, 0px) / 2);
+                }
+
+                .body:has(> .past:first-child)::-webkit-scrollbar-track {
                     margin-top: 0;
+                }
+
+                .body:has(> .past:last-child)::-webkit-scrollbar-track {
+                    margin-bottom: 0;
                 }
 
                 .past-label {
@@ -2870,6 +2923,19 @@ function slideLeft(body) {
     const end = expander.classList.contains("open") ? expander.querySelector(".details")?.getBoundingClientRect().height ?? 0 : 0;
     return sum + end - expander.getBoundingClientRect().height;
   }, 0);
+}
+function setSpare(card, room, { gaps, lines }) {
+  const share = (left, count, most) => count > 0 && left > 0 ? Math.min(most, Math.floor(left / count * 64) / 64) : 0;
+  const grow = share(room - 0.5, gaps, GROW_PX);
+  const rowGrow = share(room - 0.5 - grow * gaps, lines, ROW_GROW_PX);
+  for (const [name, value] of [
+    ["--grow", grow],
+    ["--row-grow", rowGrow]
+  ]) {
+    if (px(card.style.getPropertyValue(name)) !== value) {
+      card.style.setProperty(name, `${value}px`);
+    }
+  }
 }
 function px(value) {
   return parseFloat(value) || 0;

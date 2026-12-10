@@ -55,6 +55,7 @@
         "layout_full": "Full",
         "layout_line": "Line",
         "title": "Title",
+        "icon": "Icon",
         "show_timeline": "Show the timeline",
         "show_timeline_helper": "Today and the next two days, a bar for each warning",
         "show_past": "Show ended warnings",
