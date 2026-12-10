@@ -76,7 +76,8 @@ async def _setup(hass: HomeAssistant, freezer, lightning=LIGHTNING) -> MockConfi
 async def _next_read(hass: HomeAssistant, freezer, minutes: int = 1) -> None:
     freezer.tick(timedelta(minutes=minutes))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    # A scheduled refresh runs as a background task, with its read in the executor, which is not waited for otherwise.
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 def _strike_entities(hass: HomeAssistant) -> list:
