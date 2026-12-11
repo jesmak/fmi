@@ -10,7 +10,7 @@ function selectors(fragment: CSSResult): string[] {
     const text = fragment.cssText.replace(/\/\*[\s\S]*?\*\//g, "");
     return [...text.matchAll(/([^{}]+)\{/g)]
         .map((match) => match[1].trim())
-        .filter((prelude) => !prelude.startsWith("@"))
+        .filter((prelude) => !prelude.startsWith("@") && !/^(from|to|[\d.]+%)$/.test(prelude))
         .flatMap((prelude) => prelude.split(",").map((selector) => selector.trim()));
 }
 
@@ -147,5 +147,31 @@ describe("lineRest", () => {
             ["mdi:lan-disconnect", "3"],
             ["mdi:alert", ""],
         ]);
+    });
+});
+
+describe("placeDialog", () => {
+    const place = (line: { left: number; top: number; width: number; height: number }, height: number) => {
+        Object.defineProperty(window, "innerWidth", { value: 1000, configurable: true });
+        Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+        const anchor = document.createElement("div");
+        anchor.getBoundingClientRect = () =>
+            ({ ...line, right: line.left + line.width, bottom: line.top + line.height, x: line.left, y: line.top }) as DOMRect;
+        const dialog = document.createElement("div");
+        Object.defineProperty(dialog, "offsetHeight", { value: height });
+        look.placeDialog(dialog, anchor);
+        return [dialog.style.left, dialog.style.top, dialog.style.width];
+    };
+
+    it("lies over the line, from its top, as wide as it", () => {
+        expect(place({ left: 100, top: 200, width: 400, height: 56 }, 300)).toEqual(["100px", "200px", "400px"]);
+    });
+
+    it("is never narrower than 320 px, and stays inside the window", () => {
+        expect(place({ left: 850, top: 200, width: 140, height: 56 }, 300)).toEqual(["672px", "200px", "320px"]);
+    });
+
+    it("ends at the line's bottom where there is no room under it", () => {
+        expect(place({ left: 100, top: 700, width: 400, height: 56 }, 300)).toEqual(["100px", "456px", "400px"]);
     });
 });
