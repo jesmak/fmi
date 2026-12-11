@@ -74,9 +74,11 @@ export const lookHeader = /* @__PURE__ */ (() => css`
 `)();
 
 /**
- * A part that scrolls, `look-scroll`. The scrollbar's room is always kept, in the card's side padding with the 4 px bar
- * in its middle, so the content is as wide scrolling as not. The padding is `--look-pad`, 16 px unless the card sets
- * another, and `--look-bar` is what the bar takes, which `markBar` measures.
+ * A part that scrolls, `look-scroll`. The scrollbar's room is always kept, in the card's side padding, so the content is
+ * as wide scrolling as not. The bar is in the padding's middle, but keeps at least 6 px from the content, as a row's lit
+ * area reaches 4 px past its text and its focus ring 2 px more. In a 12 px padding the bar is so 2 px off its middle.
+ * The padding is `--look-pad`, 16 px unless the card sets another, and `--look-bar` is what the bar takes, which
+ * `markBar` measures.
  *
  * Chrome ignores a hand-styled bar once scrollbar-width or scrollbar-color is set, and Home Assistant sets the colour on
  * the page, which is inherited. So the colour is reset here, and both are left to the browsers that have nothing else.
@@ -86,8 +88,9 @@ export const lookScroll = /* @__PURE__ */ (() => css`
         overflow-y: auto;
         scrollbar-gutter: stable;
         scrollbar-color: auto;
-        margin-inline-end: calc((var(--look-pad, 16px) + var(--look-bar, 0px)) / -2);
-        padding-inline-end: max(0px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        --look-before-bar: max(6px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        margin-inline-end: calc(-1 * (var(--look-before-bar) + var(--look-bar, 0px)));
+        padding-inline-end: var(--look-before-bar);
     }
 
     .look-scroll::-webkit-scrollbar {
@@ -376,4 +379,154 @@ export function measureLine(root: ParentNode, drawn: LineFit): LineFit {
     const short = root.querySelector<HTMLElement>(".look-rest-short");
     const rest = empty(long) || !cut(long) ? "words" : !empty(short) && !cut(short) ? "icons" : "none";
     return { rest, label };
+}
+
+/**
+ * A chart's plot, `look-plot`: its border, ground and corners, clipping what it holds. What it draws goes on top, and a
+ * `look-plate` over that holds the scale's numbers, a `look-plate look-legend` the legend, each placed by the card. Where
+ * room is tight, the hours go inside the plot along its bottom in a `look-axis-in`, one span each, the first at the
+ * plot's start and the last at its end. A card sets `--plot-border`, `--plot-ground` and `--plot-radius` to differ.
+ */
+export const lookPlot = /* @__PURE__ */ (() => css`
+    .look-plot {
+        position: relative;
+        box-sizing: border-box;
+        overflow: hidden;
+        border: 1px solid var(--plot-border, color-mix(in srgb, var(--secondary-text-color) 22%, transparent));
+        border-radius: var(--plot-radius, 7px);
+        background: var(--plot-ground, color-mix(in srgb, var(--secondary-text-color) 6%, transparent));
+    }
+
+    .look-plate {
+        position: absolute;
+        padding: 0 3px;
+        border-radius: 3px;
+        font-size: 10.5px;
+        line-height: 15px;
+        white-space: nowrap;
+        color: var(--secondary-text-color);
+        background: color-mix(in srgb, var(--card-background-color, #fff) 85%, transparent);
+        pointer-events: none;
+    }
+
+    .look-plate.look-legend {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 5px;
+        font-size: 11px;
+        line-height: 18px;
+    }
+
+    .look-axis-in {
+        position: absolute;
+        inset: auto 3px 3px;
+        height: 15px;
+        pointer-events: none;
+    }
+
+    .look-axis-in > .look-plate {
+        bottom: 0;
+        transform: translateX(-50%);
+    }
+
+    .look-axis-in > .look-plate:first-child {
+        transform: none;
+    }
+
+    .look-axis-in > .look-plate:last-child {
+        transform: translateX(-100%);
+    }
+`)();
+
+/**
+ * The tooltip box over a chart or a part, `look-tip`, placed by the card. It takes no pointer, so the pointer under it
+ * keeps moving over what it describes.
+ */
+export const lookTip = /* @__PURE__ */ (() => css`
+    .look-tip {
+        position: absolute;
+        z-index: 2;
+        box-sizing: border-box;
+        padding: 6px 8px;
+        border-radius: 8px;
+        border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.25));
+        background: var(--card-background-color, #fff);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        color: var(--primary-text-color);
+        font-size: 11px;
+        line-height: 15px;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+
+    .look-tip[hidden] {
+        display: none;
+    }
+`)();
+
+/** The least width of a `look-dialog`, and how far it keeps from the window's edges. */
+const DIALOG_MIN_PX = 320;
+const DIALOG_EDGE_PX = 8;
+
+/**
+ * A line's dialog, `look-dialog` on a `<dialog>` opened with `showModal()` and placed by `placeDialog()`. It is drawn in
+ * the top layer, where no column or card clips it, as a card of its own over the line it was opened from.
+ */
+export const lookDialog = /* @__PURE__ */ (() => css`
+    .look-dialog {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        box-sizing: border-box;
+        flex-direction: column;
+        max-height: min(70vh, 480px);
+        border: 1px solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
+        border-radius: var(--ha-card-border-radius, 12px);
+        background:
+            linear-gradient(
+                var(--ha-card-background, var(--card-background-color, #fff)),
+                var(--ha-card-background, var(--card-background-color, #fff))
+            ),
+            var(--primary-background-color, #fff);
+        color: var(--primary-text-color);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+        animation: look-dialog-in var(--ha-animation-duration-normal, 250ms) ease;
+    }
+
+    .look-dialog[open] {
+        display: flex;
+    }
+
+    .look-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.2);
+    }
+
+    @keyframes look-dialog-in {
+        from {
+            opacity: 0;
+            transform: scale(0.97);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .look-dialog {
+            animation: none;
+        }
+    }
+`)();
+
+/**
+ * Places a line's dialog over the line it was opened from: as wide as the line, or 320 px on a narrower one, from the
+ * line's top, or ending at its bottom where there is no room under it, always inside the window. Called once it is open,
+ * and again on every scroll and resize while it is, so it follows the line.
+ */
+export function placeDialog(dialog: HTMLElement, line: HTMLElement): void {
+    const box = line.getBoundingClientRect();
+    const width = Math.min(Math.max(box.width, DIALOG_MIN_PX), window.innerWidth - 2 * DIALOG_EDGE_PX);
+    dialog.style.width = `${width}px`;
+    dialog.style.left = `${Math.min(Math.max(box.left, DIALOG_EDGE_PX), window.innerWidth - width - DIALOG_EDGE_PX)}px`;
+    const height = dialog.offsetHeight;
+    const top = box.top + height <= window.innerHeight - DIALOG_EDGE_PX ? box.top : box.bottom - height;
+    dialog.style.top = `${Math.max(top, DIALOG_EDGE_PX)}px`;
 }

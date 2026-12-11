@@ -1269,8 +1269,9 @@ var lookScroll = /* @__PURE__ */ (() => i`
         overflow-y: auto;
         scrollbar-gutter: stable;
         scrollbar-color: auto;
-        margin-inline-end: calc((var(--look-pad, 16px) + var(--look-bar, 0px)) / -2);
-        padding-inline-end: max(0px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        --look-before-bar: max(6px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        margin-inline-end: calc(-1 * (var(--look-before-bar) + var(--look-bar, 0px)));
+        padding-inline-end: var(--look-before-bar);
     }
 
     .look-scroll::-webkit-scrollbar {
@@ -1448,6 +1449,59 @@ function measureLine(root, drawn) {
   const rest = empty(long) || !cut(long) ? "words" : !empty(short) && !cut(short) ? "icons" : "none";
   return { rest, label };
 }
+var DIALOG_MIN_PX = 320;
+var DIALOG_EDGE_PX = 8;
+var lookDialog = /* @__PURE__ */ (() => i`
+    .look-dialog {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        box-sizing: border-box;
+        flex-direction: column;
+        max-height: min(70vh, 480px);
+        border: 1px solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
+        border-radius: var(--ha-card-border-radius, 12px);
+        background:
+            linear-gradient(
+                var(--ha-card-background, var(--card-background-color, #fff)),
+                var(--ha-card-background, var(--card-background-color, #fff))
+            ),
+            var(--primary-background-color, #fff);
+        color: var(--primary-text-color);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+        animation: look-dialog-in var(--ha-animation-duration-normal, 250ms) ease;
+    }
+
+    .look-dialog[open] {
+        display: flex;
+    }
+
+    .look-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.2);
+    }
+
+    @keyframes look-dialog-in {
+        from {
+            opacity: 0;
+            transform: scale(0.97);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .look-dialog {
+            animation: none;
+        }
+    }
+`)();
+function placeDialog(dialog, line) {
+  const box = line.getBoundingClientRect();
+  const width = Math.min(Math.max(box.width, DIALOG_MIN_PX), window.innerWidth - 2 * DIALOG_EDGE_PX);
+  dialog.style.width = `${width}px`;
+  dialog.style.left = `${Math.min(Math.max(box.left, DIALOG_EDGE_PX), window.innerWidth - width - DIALOG_EDGE_PX)}px`;
+  const height = dialog.offsetHeight;
+  const top = box.top + height <= window.innerHeight - DIALOG_EDGE_PX ? box.top : box.bottom - height;
+  dialog.style.top = `${Math.max(top, DIALOG_EDGE_PX)}px`;
+}
 
 // src/fade.ts
 var fadeStyles = i`
@@ -1580,8 +1634,6 @@ var ScrollFade = class {
 
 // src/fmi-warnings-card.ts
 var SLACK_PX2 = 0.01;
-var DIALOG_MIN_PX = 320;
-var DIALOG_EDGE_PX = 8;
 var LANE_PX = 32;
 var GROW_PX = 12;
 var ROW_GROW_PX = 8;
@@ -1607,19 +1659,12 @@ var FmiWarningsCard = class extends i4 {
     this.lineFit = { rest: "words", label: true };
     this.roomy = false;
     this.resizes = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(() => this.measureSoon());
-    this.placeDialog = () => {
-      const dialog = this.renderRoot.querySelector("dialog.l-dialog");
+    this.place = () => {
+      const dialog = this.renderRoot.querySelector("dialog.look-dialog");
       const card = this.renderRoot.querySelector("ha-card");
-      if (!dialog || !card) {
-        return;
+      if (dialog && card) {
+        placeDialog(dialog, card);
       }
-      const box = card.getBoundingClientRect();
-      const width = Math.min(Math.max(box.width, DIALOG_MIN_PX), window.innerWidth - 2 * DIALOG_EDGE_PX);
-      dialog.style.width = `${width}px`;
-      dialog.style.left = `${Math.min(Math.max(box.left, DIALOG_EDGE_PX), window.innerWidth - width - DIALOG_EDGE_PX)}px`;
-      const height = dialog.offsetHeight;
-      const top = box.top + height <= window.innerHeight - DIALOG_EDGE_PX ? box.top : box.bottom - height;
-      dialog.style.top = `${Math.max(top, DIALOG_EDGE_PX)}px`;
     };
     /** The dialog has closed, by its button, Escape or a tap outside it: the line takes the focus back. */
     this.dialogClosed = (event) => {
@@ -1763,7 +1808,7 @@ var FmiWarningsCard = class extends i4 {
       [...rowKeys(past.map(({ warning }) => ({ warning, active: false })))].map(([warning, key]) => [warning, `past:${key}`])
     );
     if (this.opened !== void 0 && ![...keys.values(), ...pastKeys.values()].includes(this.opened)) {
-      this.focusRows = this.renderRoot instanceof ShadowRoot && this.renderRoot.activeElement?.closest(".overlay, dialog.l-dialog") != null;
+      this.focusRows = this.renderRoot instanceof ShadowRoot && this.renderRoot.activeElement?.closest(".overlay, dialog.look-dialog") != null;
       this.opened = void 0;
       this.stopFollowing();
     }
@@ -1922,19 +1967,19 @@ var FmiWarningsCard = class extends i4 {
    * top, or ending at its bottom where there is no room under it. It follows the card while the page scrolls.
    */
   openDialog() {
-    const dialog = this.renderRoot.querySelector("dialog.l-dialog");
+    const dialog = this.renderRoot.querySelector("dialog.look-dialog");
     if (!dialog || dialog.open) {
       return;
     }
     dialog.showModal();
-    this.placeDialog();
-    window.addEventListener("resize", this.placeDialog);
-    window.addEventListener("scroll", this.placeDialog, true);
+    this.place();
+    window.addEventListener("resize", this.place);
+    window.addEventListener("scroll", this.place, true);
     dialog.querySelector(".close")?.focus();
   }
   stopFollowing() {
-    window.removeEventListener("resize", this.placeDialog);
-    window.removeEventListener("scroll", this.placeDialog, true);
+    window.removeEventListener("resize", this.place);
+    window.removeEventListener("scroll", this.place, true);
   }
   /** The timeline in a band of its own over the list, the warnings' rows and those that have ended, which scrolls when it is long. */
   content(entityId, held) {
@@ -2088,7 +2133,7 @@ var FmiWarningsCard = class extends i4 {
             </div>
             <div class="overlay-body look-scroll">${this.details(warning, level)}</div>`;
     if (inDialog) {
-      return b2`<dialog class="l-dialog" aria-label=${warning.event} @close=${this.dialogClosed} @click=${this.dialogClick}>
+      return b2`<dialog class="look-dialog" aria-label=${warning.event} @close=${this.dialogClosed} @click=${this.dialogClick}>
                 ${content}
             </dialog>`;
     }
@@ -2271,6 +2316,7 @@ var FmiWarningsCard = class extends i4 {
       lookScroll,
       lookHeader,
       lookLine,
+      lookDialog,
       i`
                 :host {
                     display: block;
@@ -2665,39 +2711,8 @@ var FmiWarningsCard = class extends i4 {
                 }
 
                 /* The line's warning, opened over the card in the top layer, where no column or card clips it. */
-                dialog.l-dialog {
-                    position: fixed;
-                    inset: auto;
-                    margin: 0;
-                    box-sizing: border-box;
-                    flex-direction: column;
-                    max-height: min(70vh, 480px);
+                .look-dialog {
                     padding: 4px 16px 16px;
-                    border: 1px solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
-                    border-radius: var(--ha-card-border-radius, 12px);
-                    background:
-                        linear-gradient(
-                            var(--ha-card-background, var(--card-background-color, #fff)),
-                            var(--ha-card-background, var(--card-background-color, #fff))
-                        ),
-                        var(--primary-background-color, #fff);
-                    color: var(--primary-text-color);
-                    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-                    animation: overlay-in var(--ha-animation-duration-normal, 250ms) ease;
-                }
-
-                dialog.l-dialog[open] {
-                    display: flex;
-                }
-
-                dialog.l-dialog::backdrop {
-                    background: rgba(0, 0, 0, 0.2);
-                }
-
-                @media (prefers-reduced-motion: reduce) {
-                    dialog.l-dialog {
-                        animation: none;
-                    }
                 }
 
                 /*

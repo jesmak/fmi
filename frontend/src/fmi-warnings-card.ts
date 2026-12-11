@@ -11,7 +11,7 @@ import { repeat } from "lit/directives/repeat.js";
 
 import { CARD_VERSION, FALLBACK_ICON, LEVEL_COLORS, LEVELS, PAST_COUNT, PAST_DAYS, TICK_MS, TYPE_ICONS } from "./const";
 import "./editor";
-import { lineRest, lookHeader, lookLine, lookScroll, markBar, measureLine } from "./look";
+import { lineRest, lookDialog, lookHeader, lookLine, lookScroll, markBar, measureLine, placeDialog } from "./look";
 import type { LineFit, LinePart } from "./look";
 import { ScrollFade, fadeStyles } from "./fade";
 import type { HomeAssistant } from "./hass";
@@ -36,10 +36,6 @@ import type { HistoryRow, Past, Shown } from "./warnings";
 
 /** Room for a height measured in fractions of a pixel, so content exactly a whole row high takes no more. */
 const SLACK_PX = 0.01;
-
-/** The line's dialog is never narrower, and keeps this far from the window's edges. */
-const DIALOG_MIN_PX = 320;
-const DIALOG_EDGE_PX = 8;
 
 /** A timeline lane's full height, the step of a bar with its name. */
 const LANE_PX = 32;
@@ -229,7 +225,7 @@ export class FmiWarningsCard extends LitElement {
             // An overlay or the line's dialog that goes with its warning would take the focus with it, so it goes to the rows
             // or the line instead. The dialog goes without a close event, so it stops following the card here.
             this.focusRows =
-                this.renderRoot instanceof ShadowRoot && this.renderRoot.activeElement?.closest(".overlay, dialog.l-dialog") != null;
+                this.renderRoot instanceof ShadowRoot && this.renderRoot.activeElement?.closest(".overlay, dialog.look-dialog") != null;
             this.opened = undefined;
             this.stopFollowing();
         }
@@ -408,30 +404,23 @@ export class FmiWarningsCard extends LitElement {
      * top, or ending at its bottom where there is no room under it. It follows the card while the page scrolls.
      */
     private openDialog(): void {
-        const dialog = this.renderRoot.querySelector<HTMLDialogElement>("dialog.l-dialog");
+        const dialog = this.renderRoot.querySelector<HTMLDialogElement>("dialog.look-dialog");
         if (!dialog || dialog.open) {
             return;
         }
         dialog.showModal();
-        this.placeDialog();
-        window.addEventListener("resize", this.placeDialog);
-        window.addEventListener("scroll", this.placeDialog, true);
+        this.place();
+        window.addEventListener("resize", this.place);
+        window.addEventListener("scroll", this.place, true);
         dialog.querySelector<HTMLElement>(".close")?.focus();
     }
 
-    private placeDialog = (): void => {
-        const dialog = this.renderRoot.querySelector<HTMLDialogElement>("dialog.l-dialog");
+    private place = (): void => {
+        const dialog = this.renderRoot.querySelector<HTMLDialogElement>("dialog.look-dialog");
         const card = this.renderRoot.querySelector<HTMLElement>("ha-card");
-        if (!dialog || !card) {
-            return;
+        if (dialog && card) {
+            placeDialog(dialog, card);
         }
-        const box = card.getBoundingClientRect();
-        const width = Math.min(Math.max(box.width, DIALOG_MIN_PX), window.innerWidth - 2 * DIALOG_EDGE_PX);
-        dialog.style.width = `${width}px`;
-        dialog.style.left = `${Math.min(Math.max(box.left, DIALOG_EDGE_PX), window.innerWidth - width - DIALOG_EDGE_PX)}px`;
-        const height = dialog.offsetHeight;
-        const top = box.top + height <= window.innerHeight - DIALOG_EDGE_PX ? box.top : box.bottom - height;
-        dialog.style.top = `${Math.max(top, DIALOG_EDGE_PX)}px`;
     };
 
     /** The dialog has closed, by its button, Escape or a tap outside it: the line takes the focus back. */
@@ -447,8 +436,8 @@ export class FmiWarningsCard extends LitElement {
     };
 
     private stopFollowing(): void {
-        window.removeEventListener("resize", this.placeDialog);
-        window.removeEventListener("scroll", this.placeDialog, true);
+        window.removeEventListener("resize", this.place);
+        window.removeEventListener("scroll", this.place, true);
     }
 
     /** A tap on the backdrop, outside the dialog's box, closes it. */
@@ -632,7 +621,7 @@ export class FmiWarningsCard extends LitElement {
             </div>
             <div class="overlay-body look-scroll">${this.details(warning, level)}</div>`;
         if (inDialog) {
-            return html`<dialog class="l-dialog" aria-label=${warning.event} @close=${this.dialogClosed} @click=${this.dialogClick}>
+            return html`<dialog class="look-dialog" aria-label=${warning.event} @close=${this.dialogClosed} @click=${this.dialogClick}>
                 ${content}
             </dialog>`;
         }
@@ -879,6 +868,7 @@ export class FmiWarningsCard extends LitElement {
             lookScroll,
             lookHeader,
             lookLine,
+            lookDialog,
             css`
                 :host {
                     display: block;
@@ -1273,39 +1263,8 @@ export class FmiWarningsCard extends LitElement {
                 }
 
                 /* The line's warning, opened over the card in the top layer, where no column or card clips it. */
-                dialog.l-dialog {
-                    position: fixed;
-                    inset: auto;
-                    margin: 0;
-                    box-sizing: border-box;
-                    flex-direction: column;
-                    max-height: min(70vh, 480px);
+                .look-dialog {
                     padding: 4px 16px 16px;
-                    border: 1px solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
-                    border-radius: var(--ha-card-border-radius, 12px);
-                    background:
-                        linear-gradient(
-                            var(--ha-card-background, var(--card-background-color, #fff)),
-                            var(--ha-card-background, var(--card-background-color, #fff))
-                        ),
-                        var(--primary-background-color, #fff);
-                    color: var(--primary-text-color);
-                    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-                    animation: overlay-in var(--ha-animation-duration-normal, 250ms) ease;
-                }
-
-                dialog.l-dialog[open] {
-                    display: flex;
-                }
-
-                dialog.l-dialog::backdrop {
-                    background: rgba(0, 0, 0, 0.2);
-                }
-
-                @media (prefers-reduced-motion: reduce) {
-                    dialog.l-dialog {
-                        animation: none;
-                    }
                 }
 
                 /*

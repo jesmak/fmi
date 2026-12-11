@@ -907,7 +907,7 @@ describe("the line layout", () => {
         expect(line.getAttribute("role")).toBe("button");
         line.click();
         await element.updateComplete;
-        const dialog = root.querySelector<HTMLDialogElement>("dialog.l-dialog")!;
+        const dialog = root.querySelector<HTMLDialogElement>("dialog.look-dialog")!;
         expect(text(dialog.querySelector(".overlay-title"))).toBe("Tuulivaroitus maa-alueille nyt – ti 3.00");
         expect(text(dialog.querySelector(".impacts"))).toBe(WIND.impacts);
         dialog.close();
@@ -916,7 +916,7 @@ describe("the line layout", () => {
         expect(root.activeElement).toBe(root.querySelector("ha-card"));
         line.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
         await element.updateComplete;
-        expect(root.querySelector("dialog.l-dialog")).not.toBeNull();
+        expect(root.querySelector("dialog.look-dialog")).not.toBeNull();
     });
 
     it("opens from Space too, and closes from a tap on the backdrop but not from one inside", async () => {
@@ -924,7 +924,7 @@ describe("the line layout", () => {
         const root = element.shadowRoot!;
         root.querySelector("ha-card")!.dispatchEvent(new KeyboardEvent("keydown", { key: " " }));
         await element.updateComplete;
-        const dialog = root.querySelector<HTMLDialogElement>("dialog.l-dialog")!;
+        const dialog = root.querySelector<HTMLDialogElement>("dialog.look-dialog")!;
         expect(dialog.open).toBe(true);
         dialog.getBoundingClientRect = () => new DOMRect(10, 100, 320, 200);
         const tap = (target: Element, x: number, y: number) =>
@@ -944,7 +944,7 @@ describe("the line layout", () => {
         const line = root.querySelector<HTMLElement>("ha-card")!;
         line.click();
         await element.updateComplete;
-        const dialog = root.querySelector<HTMLDialogElement>("dialog.l-dialog")!;
+        const dialog = root.querySelector<HTMLDialogElement>("dialog.look-dialog")!;
         // Escape has closed it, and its close event is still on its way.
         dialog.removeAttribute("open");
         line.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
@@ -952,7 +952,7 @@ describe("the line layout", () => {
         expect(dialog.open).toBe(true);
         dialog.dispatchEvent(new Event("close"));
         await element.updateComplete;
-        expect(root.querySelector<HTMLDialogElement>("dialog.l-dialog")?.open).toBe(true);
+        expect(root.querySelector<HTMLDialogElement>("dialog.look-dialog")?.open).toBe(true);
     });
 
     it("places the dialog at the card, at least 320 px wide and inside the window, ending at the card's bottom near the window's", async () => {
@@ -965,7 +965,7 @@ describe("the line layout", () => {
             line.getBoundingClientRect = () => box;
             line.click();
             await element.updateComplete;
-            const dialog = root.querySelector<HTMLDialogElement>("dialog.l-dialog")!;
+            const dialog = root.querySelector<HTMLDialogElement>("dialog.look-dialog")!;
             Object.defineProperty(dialog, "offsetHeight", { configurable: true, value: 300 });
             window.dispatchEvent(new Event("resize"));
             const { left, top, width } = dialog.style;
