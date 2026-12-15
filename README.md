@@ -202,6 +202,31 @@ units you choose. The rest are plain numbers in FMI's unit, spelled as Home Assi
 
 The `forecast` attribute is not kept in history.
 
+### Normals
+
+A station's air temperature, snow depth and sea level each get a second sensor, which tells what is normal for the time
+of year, such as `sensor.lappeenranta_lentoasema_air_temperature_normal`. It is added by itself when there is a normal
+for the station, soon after the measurement.
+
+- **FMI's own normals** are from the years 1991–2020, for about half of the weather stations and most of the mareographs.
+  They are monthly, and the integration draws them out to the days of the year.
+- **An average of the station's own observations** is used at a weather station that FMI gives no normal for. It is from
+  the last thirty full years, and needs at least ten of them for each day of the year. A station with gaps in its
+  observations gets a less certain one.
+- **The sea level's normal in the N2000 system** is corrected for how much the mean water level has moved since those
+  years, as the land rises.
+
+| Attribute         | Description                                                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------- |
+| `source`          | `fmi` for FMI's own normals, `computed` for an average of the station's observations               |
+| `years`           | The years it is from                                                                               |
+| `years_with_data` | With `computed`, how many of the years the station has observations from                           |
+| `normal`          | The normals from a year back to two weeks ahead, each with `time` and `value`. Not kept in history |
+
+The measurements with a normal are `t2m`, `TA_PT1H_AVG` and `tday`, `snow_aws` and `snow`, and `WATLEV` and
+`WLEVN2K_PT1S_INSTANT`. [Sensor chart card](https://github.com/jesmak/sensor-chart-card) draws the `normal` attribute as
+a line beside the measurement.
+
 ### Stale data
 
 Every measurement also has a diagnostic binary sensor, such as
@@ -642,6 +667,8 @@ Radiation and Nuclear Safety Authority STUK's radiation data and the air quality
 entity credits FMI in its attribution.
 
 - **Measurements** are read from FMI's WFS service every five minutes each, STUK's air radioactivity once an hour.
+- **Normals** are read once a year and kept over restarts. FMI's own take a request or two a station, and an average of the
+  station's own observations about thirty.
 - **The weather forecast** is FMI's edited point forecast, read every 30 minutes a place.
 - **Lightning** is FMI's lightning observations over a box around the place's radius, read every minute a place.
 - **The warnings** are FMI's [CAP warning feed](https://alerts.fmi.fi/cap/feed/atom_fi-FI.xml), asked for every ten

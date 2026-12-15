@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from . import FMIConfigEntry
 from .const import CONF_TARGET, CONF_TARGET_TYPE
 from .lightning import FMILightningCoordinator
+from .normals import FMINormalCoordinator
 from .query_coordinator import FMIQueryCoordinator, measurement_key
 from .warning_coordinator import FMIWarningsCoordinator
 from .warning_map import FMIWarningMapCoordinator
@@ -54,6 +55,7 @@ def _query_data(data: dict[str, Any]) -> dict[str, Any]:
 
 KINDS = {
     FMIQueryCoordinator: "measurement",
+    FMINormalCoordinator: "normal",
     FMIWarningsCoordinator: "warnings",
     FMIWarningMapCoordinator: "warning_map",
     FMIWeatherCoordinator: "weather",
@@ -62,11 +64,18 @@ KINDS = {
 
 
 def _coordinator(
-    coordinator: FMIQueryCoordinator | FMIWarningsCoordinator | FMIWarningMapCoordinator | FMIWeatherCoordinator | FMILightningCoordinator,
+    coordinator: FMIQueryCoordinator
+    | FMINormalCoordinator
+    | FMIWarningsCoordinator
+    | FMIWarningMapCoordinator
+    | FMIWeatherCoordinator
+    | FMILightningCoordinator,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "kind": KINDS[type(coordinator)],
-        "measurement": measurement_key(coordinator.measurement) if isinstance(coordinator, FMIQueryCoordinator) else None,
+        "measurement": measurement_key(coordinator.measurement)
+        if isinstance(coordinator, FMIQueryCoordinator | FMINormalCoordinator)
+        else None,
         "last_update_success": coordinator.last_update_success,
         # FMI's message can repeat the place it was asked about.
         "last_exception": (repr(exception) if _public(coordinator.subentry) else type(exception).__name__)
@@ -79,6 +88,8 @@ def _coordinator(
         return result
     if isinstance(coordinator, FMIQueryCoordinator):
         result["data"] = _query_data(data)
+    elif isinstance(coordinator, FMINormalCoordinator):
+        result["data"] = {"source": data.source, "days": len(data.days), "years_with_data": data.years_with_data}
     elif isinstance(coordinator, FMIWarningsCoordinator):
         # The warnings' areas would tell where the place is.
         result["data"] = {

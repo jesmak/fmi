@@ -135,7 +135,7 @@ async def _setup(hass: HomeAssistant, monkeypatch, api: FakeApi, measurement_set
     measurement = {key: value for key, value in data.items() if key not in (CONF_LANG, CONF_TARGET_TYPE, CONF_TARGET)}
     entry = MockConfigEntry(
         domain=DOMAIN,
-        data={CONF_LANG: "eng", CONF_STRUCTURE: STRUCTURE_VERSION},
+        data={CONF_LANG: data[CONF_LANG], CONF_STRUCTURE: STRUCTURE_VERSION},
         options=options,
         version=3,
         subentries_data=[station(measurement, target_type=data[CONF_TARGET_TYPE], target=data[CONF_TARGET])],
@@ -147,7 +147,7 @@ async def _setup(hass: HomeAssistant, monkeypatch, api: FakeApi, measurement_set
 
 
 def _coordinator(entry: MockConfigEntry) -> FMIQueryCoordinator:
-    [coordinator] = entry.runtime_data.coordinators
+    [coordinator] = [found for found in entry.runtime_data.coordinators if isinstance(found, FMIQueryCoordinator)]
     return coordinator
 
 

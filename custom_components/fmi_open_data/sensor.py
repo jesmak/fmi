@@ -1,11 +1,12 @@
 import logging
 from datetime import datetime
+from typing import Any
 
 from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import MATCH_ALL, UnitOfLength
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.event import async_track_point_in_utc_time, async_track_time_change
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
@@ -23,10 +24,12 @@ from .const import (
     CONF_TARGET,
     CONF_TARGET_TYPE,
     CONF_WARNING_TYPES,
+    NORMAL,
     WARNING_LEVELS,
 )
 from .icons import parameter_kind
 from .lightning import FMILightningCoordinator
+from .normals import FMINormalCoordinator
 from .query_coordinator import FMIQueryCoordinator
 from .units import async_relabel_statistics, sensor_class, state_class
 from .warning_coordinator import FMIWarningsCoordinator
@@ -54,6 +57,7 @@ ATTR_RADIUS = "radius"
 ATTR_WARNING_TYPES = "warning_types"
 ATTR_ACTIVE_WARNINGS = "active_warnings"
 ATTR_WARNINGS = "warnings"
+ATTR_NORMAL = "normal"
 
 
 def get_config_attributes(coordinator: FMIQueryCoordinator) -> dict:
@@ -98,6 +102,9 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddC
                 config_subentry_id=coordinator.subentry.subentry_id,
             )
             continue
+        if isinstance(coordinator, FMINormalCoordinator):
+            _add_normal_when_read(entry, coordinator, async_add_entities)
+            continue
         if isinstance(coordinator, FMIWarningsCoordinator):
             sensor = FMIWarningLevelSensor(coordinator)
         elif isinstance(coordinator, FMIWarningMapCoordinator):
@@ -109,6 +116,22 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddC
         else:
             sensor = FMISensor(coordinator)
         async_add_entities([sensor], config_subentry_id=coordinator.subentry.subentry_id)
+
+
+@callback
+def _add_normal_when_read(entry, coordinator: FMINormalCoordinator, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+    """Add a normal's sensor once the normals are read. A station that has none gets no sensor."""
+    added = False
+
+    @callback
+    def add() -> None:
+        nonlocal added
+        if not added and coordinator.data is not None and coordinator.data.days:
+            added = True
+            async_add_entities([FMINormalSensor(coordinator)], config_subentry_id=coordinator.subentry.subentry_id)
+
+    # Stays for as long as the entry does, as a coordinator without listeners doesn't update itself.
+    entry.async_on_unload(coordinator.async_add_listener(add))
 
 
 class FMIQuerySensor(CoordinatorEntity[FMIQueryCoordinator], SensorEntity):
@@ -211,6 +234,45 @@ class FMIForecastSensor(FMIQuerySensor):
             **self._config_attributes,
             ATTR_FORECAST: [{ATTR_TIME: item["time"], ATTR_VALUE: item["value"]} for item in self._values],
         }
+
+
+class FMINormalSensor(CoordinatorEntity[FMINormalCoordinator], SensorEntity):
+    """What a measurement normally is today, with the normals around today in the attributes for a chart."""
+
+    # History keeps the state of each day.
+    _unrecorded_attributes = frozenset({ATTR_NORMAL})
+    _attr_attribution = ATTRIBUTION
+    _attr_has_entity_name = True
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: FMINormalCoordinator):
+        super().__init__(coordinator)
+        measurement = coordinator.measurement
+        self._attr_unique_id = coordinator.unique_id
+        self._attr_device_info = coordinator.config_entry.runtime_data.devices[coordinator.subentry.subentry_id]
+        self._attr_name = f"{measurement[CONF_LABEL]}, {NORMAL.get(coordinator.language, NORMAL['eng'])}"
+        self._attr_translation_key = parameter_kind(measurement[CONF_PARAMETER])
+        self._attr_device_class, self._attr_native_unit_of_measurement = sensor_class(measurement[CONF_PARAMETER], coordinator.unit)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(async_track_time_change(self.hass, self._async_new_day, hour=0, minute=0, second=0))
+
+    @callback
+    def _async_new_day(self, _now: datetime) -> None:
+        self.async_write_ha_state()
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.data.on(dt_util.now().date())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        normals = self.coordinator.data
+        attributes: dict[str, Any] = {"source": normals.source, "years": f"{normals.first_year}–{normals.last_year}"}
+        if normals.years_with_data is not None:
+            attributes["years_with_data"] = normals.years_with_data
+        return {**attributes, ATTR_NORMAL: normals.curve(dt_util.now().date())}
 
 
 class FMIWarningLevelSensor(CoordinatorEntity[FMIWarningsCoordinator], SensorEntity):

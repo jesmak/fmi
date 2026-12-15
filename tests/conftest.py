@@ -22,6 +22,14 @@ def fake_metadata(monkeypatch):
     monkeypatch.setattr("custom_components.fmi_open_data.structure.FMISession", FakeMetadata)
 
 
+@pytest.fixture(autouse=True)
+def no_normals(monkeypatch):
+    """No station has normals, unless a test gives them."""
+    from custom_components.fmi_open_data.normals import Normals
+
+    monkeypatch.setattr("custom_components.fmi_open_data.normals.read_normals", lambda *_: Normals())
+
+
 def station(*measurements: dict, title: str = "Helsinki Kaisaniemi", target_type: str = "fmisid", target: str = "100971"):
     """A station subentry of 4.0.0 with the given measurements."""
     from homeassistant.config_entries import ConfigSubentryData

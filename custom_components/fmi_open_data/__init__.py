@@ -32,6 +32,7 @@ from .const import (
 )
 from .lightning import FMILightningCoordinator
 from .migration import CONF_MOVE_FROM, async_check_old_folder, async_move_old_entries
+from .normals import FMINormalCoordinator, async_remove_normals, normal_coordinators
 from .query_coordinator import FMIQueryCoordinator
 from .services import async_setup_services
 from .structure import async_restructure, device_info
@@ -48,6 +49,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 # The platforms each kind of coordinator has entities on.
 ENTITY_DOMAINS = {
     FMIQueryCoordinator: ("sensor", "binary_sensor"),
+    FMINormalCoordinator: ("sensor",),
     FMIWarningsCoordinator: ("sensor", "event"),
     FMIWarningMapCoordinator: ("sensor",),
     FMIWeatherCoordinator: ("weather",),
@@ -56,7 +58,12 @@ ENTITY_DOMAINS = {
 LIGHTNING_SENSORS = ("nearest", "strikes", "latest")
 
 type FMICoordinator = (
-    FMIQueryCoordinator | FMIWarningsCoordinator | FMIWarningMapCoordinator | FMIWeatherCoordinator | FMILightningCoordinator
+    FMIQueryCoordinator
+    | FMINormalCoordinator
+    | FMIWarningsCoordinator
+    | FMIWarningMapCoordinator
+    | FMIWeatherCoordinator
+    | FMILightningCoordinator
 )
 
 
@@ -104,10 +111,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: FMIConfigEntry) -> bool:
         elif subentry.subentry_type == SUBENTRY_WARNING_MAP:
             coordinators.append(FMIWarningMapCoordinator(hass, entry, subentry, feed))
 
+    normals = normal_coordinators(hass, entry)
     entry.runtime_data = FMIRuntimeData(
-        coordinators, feed, {subentry_id: device_info(subentry) for subentry_id, subentry in entry.subentries.items()}
+        [*coordinators, *normals], feed, {subentry_id: device_info(subentry) for subentry_id, subentry in entry.subentries.items()}
     )
-    _remove_dropped_entities(hass, entry, coordinators)
+    _remove_dropped_entities(hass, entry, entry.runtime_data.coordinators)
     _remove_orphaned_issues(hass, coordinators)
 
     # A sensor that cannot be read becomes unavailable and keeps retrying; it
@@ -115,6 +123,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: FMIConfigEntry) -> bool:
     await asyncio.gather(*(coordinator.async_refresh() for coordinator in coordinators))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # Not waited for, as the first read of a station can take thirty requests. A normal's sensor is added once it is read.
+    for normal in normals:
+        entry.async_create_background_task(hass, normal.async_refresh(), normal.name)
 
     # Adding, changing or removing a subentry, or changing the settings, reloads everything.
     entry.async_on_unload(entry.add_update_listener(async_update_listener))
@@ -134,6 +146,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: FMIConfigEntry) -> bool
 
 async def async_remove_entry(hass: HomeAssistant, entry: FMIConfigEntry) -> None:
     await async_remove_card_resource(hass)
+    await async_remove_normals(hass, entry)
     # Repair issues are not persistent, but they would stay until a restart.
     for domain, issue_id in list(ir.async_get(hass).issues):
         if domain == DOMAIN:

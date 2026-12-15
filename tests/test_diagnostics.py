@@ -60,7 +60,8 @@ async def test_the_diagnostics_keep_stations_and_leave_places_out(hass: HomeAssi
     assert kaisaniemi["unique_id"] == "station_fmisid_100971"
     assert kaisaniemi["data"]["target"] == "100971"
     assert kaisaniemi["data"]["measurements"][0]["query_id"] == "fmi::observations::weather::simple"
-    [coordinator] = kaisaniemi["coordinators"]
+    coordinator, normal = kaisaniemi["coordinators"]
+    assert normal["kind"] == "normal"
     assert coordinator["kind"] == "measurement"
     assert coordinator["measurement"] == "fmi::observations::weather::simple_t2m"
     assert coordinator["last_update_success"] is True

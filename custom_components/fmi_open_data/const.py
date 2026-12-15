@@ -84,6 +84,9 @@ PERIODS = {
     "::yearly": {"fin": "vuosi", "eng": "yearly"},
 }
 
+# Added to a measurement's name for the sensor of what it normally is at the time of year. In the entry's language too.
+NORMAL = {"fin": "normaali", "eng": "normal"}
+
 # Config subentry types: a station with the measurements read there, and a place with its weather forecast and warnings.
 # Each is a device.
 SUBENTRY_STATION = "station"
