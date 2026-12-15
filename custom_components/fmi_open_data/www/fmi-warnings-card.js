@@ -2786,8 +2786,16 @@ var FmiWarningsCard = class extends i4 {
 
                 ha-card.titled .overlay {
                     top: calc(var(--look-pad) + 32px);
-                    padding-top: 0;
-                    box-shadow: inset 0 1px var(--divider-color);
+                    padding-top: 8px;
+                }
+
+                /* The line under the title, clear of the title's icon. The overlay starts above it, to hide what is under the gap. */
+                ha-card.titled .overlay::before {
+                    content: "";
+                    position: absolute;
+                    inset: 7px 0 auto;
+                    height: 1px;
+                    background: var(--divider-color);
                 }
 
                 @keyframes overlay-in {
