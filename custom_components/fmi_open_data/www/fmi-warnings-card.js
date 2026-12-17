@@ -2968,7 +2968,7 @@ var FmiWarningsCard = class extends i4 {
                     transform: rotate(90deg);
                 }
 
-                /* Lit from 4 px before the stripe to 4 px past the chevron, or 2 px with the narrow padding, under what it holds. */
+                /* Lit from 4 px before the stripe to 4 px past the chevron, under what it holds. */
                 .summary::after {
                     content: "";
                     position: absolute;
@@ -2977,9 +2977,10 @@ var FmiWarningsCard = class extends i4 {
                     border-radius: 8px;
                 }
 
+                /* The scrollbar is 1 px out of the padding's middle, so it stays off a row's lit area. */
                 @container (max-width: 399px) {
-                    .summary::after {
-                        right: -2px;
+                    ha-card > .body {
+                        --look-before-bar: 5px;
                     }
                 }
 
