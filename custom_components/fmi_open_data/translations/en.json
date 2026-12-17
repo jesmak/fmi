@@ -27,6 +27,9 @@
           "language": "Language used in API calls"
         }
       }
+    },
+    "create_entry": {
+      "default": "The FMI warnings card's resource has now been added. Refresh your browser to make the card usable and visible in the card picker."
     }
   },
   "options": {

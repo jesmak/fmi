@@ -27,6 +27,9 @@
           "language": "API-kutsuissa käytettävä kieli"
         }
       }
+    },
+    "create_entry": {
+      "default": "FMI-varoituskortin resurssi on nyt lisätty. Päivitä selain, jotta kortti on käytettävissä ja näkyy korttivalitsimessa."
     }
   },
   "options": {
@@ -246,28 +249,28 @@
       "step": {
         "user": {
           "title": "Varoituskartta",
-          "description": "Kaikki Suomen ja sen merialueiden alueet, joilla on varoitus. Sensorin tiedot voidaan piirtää esim. map-feed-card-kortille.",
+          "description": "Kaikki Suomen ja sen merialueiden alueet, joilla on varoitus. Anturin tiedot voidaan piirtää esim. map-feed-card-kortille.",
           "data": {
             "label": "Nimi",
             "warning_types": "Varoitustyypit",
             "hours_ahead": "Tulevat varoitukset"
           },
           "data_description": {
-            "label": "Kartan nimi. Home Assistant näyttää sen sensorin nimen edessä.",
-            "hours_ahead": "Kuinka pian varoituksen tulee alkaa, jotta se sisällytetään sensorin tietoihin. Alue, jonka varoitukset ovat voimassa vasta myöhemmin, piirretään haaleampana. Arvolla 0 sensoriin sisällytetään vain voimassa olevat varoitukset."
+            "label": "Kartan nimi. Home Assistant näyttää sen anturin nimen edessä.",
+            "hours_ahead": "Kuinka pian varoituksen tulee alkaa, jotta se sisällytetään anturin tietoihin. Alue, jonka varoitukset ovat voimassa vasta myöhemmin, piirretään haaleampana. Arvolla 0 anturiin sisällytetään vain voimassa olevat varoitukset."
           }
         },
         "reconfigure": {
           "title": "Varoituskartta",
-          "description": "Kaikki Suomen ja sen merialueiden alueet, joilla on varoitus. Sensorin tiedot voidaan piirtää esim. map-feed-card-kortille.",
+          "description": "Kaikki Suomen ja sen merialueiden alueet, joilla on varoitus. Anturin tiedot voidaan piirtää esim. map-feed-card-kortille.",
           "data": {
             "label": "Nimi",
             "warning_types": "Varoitustyypit",
             "hours_ahead": "Tulevat varoitukset"
           },
           "data_description": {
-            "label": "Kartan nimi. Home Assistant näyttää sen sensorin nimen edessä.",
-            "hours_ahead": "Kuinka pian varoituksen tulee alkaa, jotta se sisällytetään sensorin tietoihin. Alue, jonka varoitukset ovat voimassa vasta myöhemmin, piirretään haaleampana. Arvolla 0 sensoriin sisällytetään vain voimassa olevat varoitukset."
+            "label": "Kartan nimi. Home Assistant näyttää sen anturin nimen edessä.",
+            "hours_ahead": "Kuinka pian varoituksen tulee alkaa, jotta se sisällytetään anturin tietoihin. Alue, jonka varoitukset ovat voimassa vasta myöhemmin, piirretään haaleampana. Arvolla 0 anturiin sisällytetään vain voimassa olevat varoitukset."
           }
         }
       }
@@ -359,7 +362,7 @@
   "services": {
     "get_observations": {
       "name": "Hae havainnot",
-      "description": "Hakee yhden aseman havainnot valitulta aikaväliltä suoraan Ilmatieteen laitokselta ilman omaa sensoria jokaiselle arvolle.",
+      "description": "Hakee yhden aseman havainnot valitulta aikaväliltä suoraan Ilmatieteen laitokselta ilman omaa anturia jokaiselle arvolle.",
       "fields": {
         "query": {
           "name": "Kysely",

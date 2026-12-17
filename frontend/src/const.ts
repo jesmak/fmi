@@ -41,5 +41,9 @@ export const TYPE_ICONS: Record<string, string> = {
     seaIcing: "mdi:snowflake-alert",
 };
 
+/** With no warnings, the icon and its colour. */
+export const QUIET_ICON = "mdi:check-circle-outline";
+export const QUIET_COLOR = "var(--success-color, #43a047)";
+
 /** For a type FMI adds after this card was written. */
 export const FALLBACK_ICON = "mdi:alert-outline";

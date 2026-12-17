@@ -46,7 +46,7 @@ No account or API key is needed. FMI's open data service is used anonymously.
 2. Open it and choose Install
 3. Restart Home Assistant
 4. Add FMI Open Data in Settings › Devices & services
-5. Refresh your browser, so that the [warnings card](#warnings-card) shows up in the card picker
+5. Refresh your browser to make the [FMI warnings card](#warnings-card) usable and visible in the card picker
 
 ### Manual
 
@@ -55,7 +55,7 @@ No account or API key is needed. FMI's open data service is used anonymously.
    folder
 3. Restart Home Assistant
 4. Add FMI Open Data in Settings › Devices & services
-5. Refresh your browser, so that the [warnings card](#warnings-card) shows up in the card picker
+5. Refresh your browser to make the [FMI warnings card](#warnings-card) usable and visible in the card picker
 
 ## Settings
 
@@ -411,19 +411,21 @@ sensor. The options can also be written by hand, and `rows`, `height` and `hide_
 view the layout tab sets the card's rows. `rows` and `height` are for where there is no layout tab, such as a masonry
 or panel view, or a stack or other card the card is inside, even in a sections view.
 
-| Name             | Type    | Description                                                                                                                                  | Default  |
-| ---------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| `type`           | string  | `custom:fmi-warnings-card`                                                                                                                   | required |
-| `entity`         | string  | A place's [warning level](#warning-level) sensor                                                                                             | required |
-| `layout`         | string  | `full`, or `line` for a single row ([The line](#the-line))                                                                                   | `full`   |
-| `title`          | string  | A title above the warnings                                                                                                                   |          |
-| `icon`           | string  | An icon in a disc before the title, such as `mdi:alert-outline`. With no title and no icon there is no header                                |          |
-| `show_timeline`  | boolean | The timeline of today and the next two days above the rows                                                                                   | `true`   |
-| `show_past`      | boolean | The last three warnings that have [ended or were cancelled](#warnings-that-have-ended) in 30 days, under the rows                            | `true`   |
-| `list_rows`      | number  | The greatest height of the warnings' list in rows of 64 pixels, past which it scrolls under the timeline, while the card follows its content | `4`      |
-| `rows`           | number  | Holds the card to that many rows of a sections view, a row being 64 pixels less the last one's 8. At least 3, or 2 without the timeline      |          |
-| `height`         | number  | Holds the card to that many pixels, for a dashboard fitted by the pixel. At least 184, or 120 without the timeline. `rows` wins over it      |          |
-| `hide_scrollbar` | boolean | Hides the list's scrollbar. Its edge still fades where there is more                                                                         | `false`  |
+| Name             | Type    | Description                                                                                                                                               | Default                                   |
+| ---------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `type`           | string  | `custom:fmi-warnings-card`                                                                                                                                | required                                  |
+| `entity`         | string  | A place's [warning level](#warning-level) sensor                                                                                                          | required                                  |
+| `layout`         | string  | `full`, or `line` for a single row ([The line](#the-line))                                                                                                | `full`                                    |
+| `title`          | string  | The title, or a space for none. With no title and no icon there is no header                                                                              | Weather warnings                          |
+| `icon_mode`      | string  | `auto` is the icon of the most severe warning in force, else of the next to start, or a check mark with none. `custom` is `icon`, and no icon without one | `custom` with an `icon`, otherwise `auto` |
+| `icon`           | string  | An icon of your own, such as `mdi:alert-outline`, with `icon_mode: custom`                                                                                |                                           |
+| `icon_color`     | boolean | Whether the icon takes the colour of that warning's level, or green with none                                                                             | `true`                                    |
+| `show_timeline`  | boolean | The timeline of today and the next two days above the rows                                                                                                | `true`                                    |
+| `show_past`      | boolean | The last three warnings that have [ended or were cancelled](#warnings-that-have-ended) in 30 days, under the rows                                         | `true`                                    |
+| `list_rows`      | number  | The greatest height of the warnings' list in rows of 64 pixels, past which it scrolls under the timeline, while the card follows its content              | `4`                                       |
+| `rows`           | number  | Holds the card to that many rows of a sections view, a row being 64 pixels less the last one's 8. At least 3, or 2 without the timeline                   |                                           |
+| `height`         | number  | Holds the card to that many pixels, for a dashboard fitted by the pixel. At least 184, or 120 without the timeline. `rows` wins over it                   |                                           |
+| `hide_scrollbar` | boolean | Hides the list's scrollbar. Its edge still fades where there is more                                                                                      | `false`                                   |
 
 ### The rows
 
@@ -446,8 +448,8 @@ weekdays, follow Home Assistant's language, and the times follow the 12- or 24-h
 </p>
 
 `layout: line` is always one row of a sections view, six columns wide at least, with no title, timeline or list. It names
-the most severe warning in force, or else the next to start, slightly dimmed, with its icon in its level's colour, when
-it is in force and how many more warnings there are. With none, it says so, with the latest warning that has ended when
+the most severe warning in force, or else the next to start, slightly dimmed, with the card's icon, when it is in force
+and how many more warnings there are. With none, it says so, with the latest warning that has ended when
 `show_past` is on. Where the time doesn't fit in words it becomes an icon with the start, and on the narrowest card it is
 left out. Tapping the line opens its warning in a dialog at the card, closed from its close button, with Escape or by
 tapping outside it. `title`, `show_timeline` and `list_rows` are not read, and the editor leaves them out.
@@ -628,6 +630,11 @@ are removed.
 - **`row_step`** has nothing in its place. The card ends on whole rows.
 - **`scroll_indicator: fade`** becomes `hide_scrollbar: true`. The other two values have nothing in their place, as the
   list now always fades its edge and shows its scrollbar.
+
+A card with no `title` now has the title Weather warnings, and one with no `icon` the icon of the warning that matters
+most. The header takes 32 pixels, which can make the card a row taller. To have no header, as before, set `title: " "`
+and `icon_mode: custom`. An icon of your own now takes the colour of the warning's level, unless `icon_color` is
+`false`.
 
 On automatic rows in a sections view, the room left over at the end of a whole row is now at the card's end instead
 of under its title.

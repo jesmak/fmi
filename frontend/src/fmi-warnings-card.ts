@@ -9,9 +9,32 @@ import type { CSSResultGroup, PropertyValues, TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { CARD_VERSION, FALLBACK_ICON, LEVEL_COLORS, LEVELS, PAST_COUNT, PAST_DAYS, TICK_MS, TYPE_ICONS } from "./const";
+import {
+    CARD_VERSION,
+    FALLBACK_ICON,
+    LEVEL_COLORS,
+    LEVELS,
+    PAST_COUNT,
+    PAST_DAYS,
+    QUIET_COLOR,
+    QUIET_ICON,
+    TICK_MS,
+    TYPE_ICONS,
+} from "./const";
 import "./editor";
-import { lineRest, lookDialog, lookHeader, lookLine, lookScroll, markBar, measureLine, placeDialog } from "./look";
+import {
+    lineRest,
+    lookDialog,
+    lookHeader,
+    lookLine,
+    lookMessage,
+    lookScroll,
+    markBar,
+    measureLine,
+    nothingToShow,
+    placeDialog,
+    problem,
+} from "./look";
 import type { LineFit, LinePart } from "./look";
 import { ScrollFade, fadeStyles } from "./fade";
 import type { HomeAssistant } from "./hass";
@@ -29,9 +52,9 @@ import {
     wholeRows,
 } from "./list-size";
 import { browserLanguage, translate } from "./localize/localize";
-import { LAYOUTS } from "./types";
+import { ICON_MODES, LAYOUTS, iconModeOf } from "./types";
 import type { FmiWarningsCardConfig, Warning } from "./types";
-import { eventEntity, isWarningsSensor, moment, pastWarnings, timeline, visibleWarnings, warningsSensors } from "./warnings";
+import { eventEntity, formatter, isWarningsSensor, moment, pastWarnings, timeline, visibleWarnings, warningsSensors } from "./warnings";
 import type { HistoryRow, Past, Shown } from "./warnings";
 
 /** Room for a height measured in fractions of a pixel, so content exactly a whole row high takes no more. */
@@ -94,7 +117,7 @@ export class FmiWarningsCard extends LitElement {
         new ScrollFade(
             this,
             () => this.renderRoot.querySelectorAll<HTMLElement>(".body"),
-            () => (this.config?.hide_scrollbar ? "fade" : "both"),
+            () => this.config?.hide_scrollbar === true,
         );
     }
 
@@ -108,7 +131,7 @@ export class FmiWarningsCard extends LitElement {
     }
 
     public setConfig(config: FmiWarningsCardConfig): void {
-        if (!config || typeof config.entity !== "string" || config.entity === "") {
+        if (!config || (config.entity != null && typeof config.entity !== "string")) {
             throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
         }
         const removed = removedOptions(config);
@@ -133,10 +156,17 @@ export class FmiWarningsCard extends LitElement {
         if (config.layout != null && !LAYOUTS.includes(config.layout)) {
             throw new Error(translate(browserLanguage(), "common.invalid_layout"));
         }
-        // A title of only spaces is a way to have none, as is an icon that is no text.
+        if (config.icon_mode != null && !ICON_MODES.includes(config.icon_mode)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_icon_mode"));
+        }
+        if (config.icon_color != null && typeof config.icon_color !== "boolean") {
+            throw new Error(translate(browserLanguage(), "common.invalid_icon_color"));
+        }
         this.config = {
             ...config,
-            title: typeof config.title === "string" && config.title.trim() ? config.title : undefined,
+            entity: config.entity ?? "",
+            // YAML reads a title such as 2026 as a number.
+            title: config.title === undefined || config.title === null ? undefined : String(config.title),
             icon: typeof config.icon === "string" && config.icon.trim() ? config.icon : undefined,
         };
     }
@@ -153,10 +183,11 @@ export class FmiWarningsCard extends LitElement {
     public getGridOptions(): Record<string, unknown> {
         // The line is always one row, and six columns are enough for a name and its time.
         if (this.config?.layout === "line") {
-            return { columns: 12, min_columns: 6, rows: 1, min_rows: 1, max_rows: 1 };
+            return { columns: 12, min_columns: 6, max_columns: 12, rows: 1, min_rows: 1, max_rows: 1 };
         }
         const rows = gridRows(this.config ?? {});
-        return { columns: 12, min_columns: 9, min_rows: minRows(this.config ?? {}), ...(rows === undefined ? {} : { rows }) };
+        const least = minRows(this.config ?? {});
+        return { columns: 12, min_columns: 9, max_columns: 12, min_rows: least, ...(rows === undefined ? {} : { rows }) };
     }
 
     /** A warning moves from coming up to in force, and one that has expired goes, between the sensor's updates. */
@@ -176,6 +207,12 @@ export class FmiWarningsCard extends LitElement {
         this.resizes?.disconnect();
         cancelAnimationFrame(this.frame ?? 0);
         this.stopFollowing();
+        // Off the page the line's dialog would keep its `open`, and come back open but not placed.
+        const dialog = this.renderRoot?.querySelector<HTMLDialogElement>("dialog.look-dialog");
+        if (dialog?.open) {
+            this.opened = undefined;
+            dialog.close();
+        }
     }
 
     protected shouldUpdate(changed: PropertyValues): boolean {
@@ -288,24 +325,76 @@ export class FmiWarningsCard extends LitElement {
         if (this.config.layout === "line") {
             return this.renderLine();
         }
-        const { title, icon } = this.config;
         const held = !!this.heightStyle();
-        const headed = !!(title || icon);
-        const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", headed ? "titled" : ""]
+        const trouble = this.trouble();
+        const header = this.header(trouble !== undefined);
+        const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", header === nothing ? "" : "titled"]
             .filter(Boolean)
             .join(" ");
-        // With no title and no icon there is no header at all.
-        const header = headed
-            ? html`<div class="look-header">
-                  ${icon ? html`<span class="look-disc"><ha-icon icon=${icon}></ha-icon></span>` : nothing}
-                  <h1 class="look-title" title=${title ?? ""}>${title ?? ""}</h1>
-              </div>`
-            : nothing;
         return html`
             <ha-card class=${classes} style=${this.cardStyle()}>
-                ${header} ${this.content(this.config.entity, held)} ${held ? this.overlay() : nothing}
+                ${header} ${trouble ?? this.content(held)} ${held ? this.overlay() : nothing}
             </ha-card>
         `;
+    }
+
+    /** Why there is nothing to show: no sensor chosen, or one that is missing, has no data or is of another kind. */
+    private trouble(): TemplateResult | undefined {
+        const beside = this.config?.layout === "line";
+        const id = this.config!.entity;
+        const entity = this.hass?.states[id];
+        if (!id) {
+            return problem("setup", this.text("common.no_entity"), { beside });
+        }
+        if (!entity) {
+            return problem("missing", this.text("common.not_found"), { ids: [id], beside });
+        }
+        if (entity.state === "unavailable" || entity.state === "unknown") {
+            return problem("unavailable", this.text("common.unavailable"), { beside });
+        }
+        return isWarningsSensor(entity) ? undefined : problem("missing", this.text("common.not_warnings"), { ids: [id], beside });
+    }
+
+    /** The icon and the title, none without both. Over a problem only those that the configuration itself has. */
+    private header(inTrouble: boolean): TemplateResult | typeof nothing {
+        const title = (this.config?.title ?? (inTrouble ? "" : this.text("common.title"))).trim();
+        const disc = this.disc(inTrouble);
+        return title || disc !== nothing
+            ? html`<div class="look-header">
+                  ${disc}
+                  <h1 class="look-title" title=${title}>${title}</h1>
+              </div>`
+            : nothing;
+    }
+
+    /**
+     * The icon, the same in both layouts: the type of the warning that matters most, dimmed while it is still to come, or a
+     * check with none, unless the user has chosen one, and in that warning's colour unless the user has turned it off. A
+     * problem has no warning to go by, so it leaves only the user's own icon, with no colour.
+     */
+    private disc(inTrouble: boolean): TemplateResult | typeof nothing {
+        const custom = iconModeOf(this.config!) === "custom";
+        const first = this.foremost();
+        const picture = custom ? this.config!.icon : inTrouble ? undefined : first ? icon(first.warning) : QUIET_ICON;
+        if (!picture) {
+            return nothing;
+        }
+        const colored = !inTrouble && this.config!.icon_color !== false;
+        const color = first ? LEVEL_COLORS[first.warning.level].background : QUIET_COLOR;
+        return html`<span
+            class="look-disc ${colored && first && !first.active ? "l-upcoming" : ""}"
+            style=${colored ? `--look-state:${color}` : nothing}
+            ><ha-icon icon=${picture}></ha-icon
+        ></span>`;
+    }
+
+    /** The warning that matters most: the most severe in force, else the next to start. */
+    private foremost(): Shown | undefined {
+        const { shown } = this.list;
+        const severity = ({ warning }: Shown) => LEVELS.indexOf(warning.level);
+        // The rows come in order of their start, so the first of the most severe in force is the one in force longest.
+        const inForce = shown.filter(({ active }) => active);
+        return inForce.length ? inForce.reduce((best, item) => (severity(item) > severity(best) ? item : best)) : shown[0];
     }
 
     protected updated(): void {
@@ -329,47 +418,35 @@ export class FmiWarningsCard extends LitElement {
     }
 
     /**
-     * The line: the most severe warning in force, else the next to start, dimmed while it is still to come, with its time
-     * and how many more there are. With none, that there are none and the latest that has ended. A sensor that can't be
-     * read says so, quietly and with no disc.
+     * The line: the warning that matters most, dimmed while it is still to come, with its time and how many more there are.
+     * With none, that there are none and the latest that has ended.
      */
     private renderLine(): TemplateResult {
-        const entity = this.hass?.states[this.config!.entity];
-        const message = !entity
-            ? this.text("common.no_entity", { entity: this.config!.entity })
-            : entity.state === "unavailable" || entity.state === "unknown"
-              ? this.text("common.unavailable")
-              : !isWarningsSensor(entity)
-                ? this.text("common.not_warnings", { entity: this.config!.entity })
-                : undefined;
-        if (message !== undefined) {
+        const trouble = this.trouble();
+        const disc = this.disc(trouble !== undefined);
+        if (trouble) {
             this.lineKey = undefined;
-            return this.line(nothing, html`<span class="look-line-main l-muted" title=${message}>${message}</span>`, []);
+            return this.line(disc, trouble, []);
         }
         const { now, shown, past } = this.list;
-        const severity = ({ warning }: Shown) => LEVELS.indexOf(warning.level);
-        // The rows come in order of their start, so the first of the most severe in force is the one in force longest.
-        const inForce = shown.filter(({ active }) => active);
-        const first = inForce.length ? inForce.reduce((best, item) => (severity(item) > severity(best) ? item : best)) : shown[0];
+        const first = this.foremost();
         if (!first) {
             const latest = past[0];
             this.lineKey = latest ? this.list.pastKeys.get(latest.warning) : undefined;
             return this.line(
-                html`<span class="look-disc l-quiet"><ha-icon icon="mdi:check-circle-outline"></ha-icon></span>`,
+                disc,
                 html`<span class="look-line-main l-quiet">${this.text("common.no_warnings")}</span>`,
                 latest ? [{ long: `${latest.warning.event} ${this.ended(latest, now)}` }] : [],
             );
         }
         const { warning, active } = first;
         this.lineKey = this.list.keys.get(warning);
-        const color = LEVEL_COLORS[warning.level].background;
         const start = active || warning.onset === null ? this.text("common.now") : this.moment(warning.onset, now).split(" ")[0];
         const others = shown.length - 1;
         return this.line(
-            html`<span class="look-disc ${active ? "" : "l-upcoming"}" style="--look-state:${color}"
-                ><ha-icon icon=${icon(warning)}></ha-icon><span class="visually-hidden">${this.text(`levels.${warning.level}`)}</span></span
-            >`,
-            html`<span class="look-line-main ${active ? "" : "l-upcoming"}" title=${warning.event}>${warning.event}</span>`,
+            disc,
+            html`<span class="visually-hidden">${this.text(`levels.${warning.level}`)}</span>
+                <span class="look-line-main ${active ? "" : "l-upcoming"}" title=${warning.event}>${warning.event}</span>`,
             [
                 { long: this.period(warning, active, now), icon: "mdi:clock-outline", short: start },
                 ...(others > 0 ? [{ long: this.text("line.more", { n: String(others) }), icon: "mdi:plus", short: others }] : []),
@@ -451,17 +528,7 @@ export class FmiWarningsCard extends LitElement {
     };
 
     /** The timeline in a band of its own over the list, the warnings' rows and those that have ended, which scrolls when it is long. */
-    private content(entityId: string, held: boolean): TemplateResult {
-        const entity = this.hass?.states[entityId];
-        if (!entity) {
-            return html`<div class="message">${this.text("common.no_entity", { entity: entityId })}</div>`;
-        }
-        if (entity.state === "unavailable" || entity.state === "unknown") {
-            return html`<div class="message">${this.text("common.unavailable")}</div>`;
-        }
-        if (!isWarningsSensor(entity)) {
-            return html`<div class="message">${this.text("common.not_warnings", { entity: entityId })}</div>`;
-        }
+    private content(held: boolean): TemplateResult {
         const { now, shown, keys, past, pastKeys } = this.list;
         // Under an open warning, the rows are out of reach of Tab and a screen reader, as of a tap.
         const covered = held && this.opened !== undefined;
@@ -479,9 +546,7 @@ export class FmiWarningsCard extends LitElement {
               </div>`
             : nothing;
         if (!shown.length) {
-            return html`<div class="empty">
-                    <ha-icon icon="mdi:check-circle-outline"></ha-icon><span>${this.text("common.no_warnings")}</span>
-                </div>
+            return html`<div class="empty">${nothingToShow(QUIET_ICON, this.text("common.no_warnings"))}</div>
                 ${past.length ? html`<div class="body look-scroll" ?inert=${covered}>${ended}</div>` : nothing}`;
         }
         const timeline = this.config?.show_timeline === false ? nothing : this.timeline(shown, now, keys, held);
@@ -680,7 +745,7 @@ export class FmiWarningsCard extends LitElement {
             case "24":
                 return false;
             case "system":
-                return new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12;
+                return formatter(undefined, { hour: "numeric" }).resolvedOptions().hour12;
             default:
                 return undefined;
         }
@@ -765,12 +830,22 @@ export class FmiWarningsCard extends LitElement {
         if (!card) {
             return;
         }
+        // A problem's message fills the card, so the card is measured without the height it was given for what it showed before.
+        if (card.querySelector(":scope > .look-message")) {
+            setSpare(card, 0, { gaps: 0, lines: 0 });
+            card.style.minHeight = "";
+            if (this.layout === "grid" && !this.heightStyle()) {
+                card.style.minHeight = `${wholeRows(card.getBoundingClientRect().height - SLACK_PX)}px`;
+            }
+            return;
+        }
         const body = card.querySelector<HTMLElement>(":scope > .body");
         const box = card.getBoundingClientRect();
         const style = getComputedStyle(card);
         const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
         // Every measure below is taken as if the gaps and rows hadn't grown, so what they are given doesn't feed back into it.
-        const parts = [...card.children].filter((part) => !part.classList.contains("overlay"));
+        // Another element may be among them, such as the hidden one that card-mod puts first, so they are picked by name.
+        const parts = [...card.children].filter((part) => part.matches(".look-header, .band, .empty, .body"));
         // The gaps between the card's parts down to the list, or to the last part without one, and the one inside the list.
         const gapsAbove = Math.max(body ? parts.indexOf(body) : parts.length - 1, 0);
         const gapsInside = body?.querySelector(":scope > .rows + .past") ? 1 : 0;
@@ -869,6 +944,7 @@ export class FmiWarningsCard extends LitElement {
             lookHeader,
             lookLine,
             lookDialog,
+            lookMessage,
             css`
                 :host {
                     display: block;
@@ -936,23 +1012,16 @@ export class FmiWarningsCard extends LitElement {
                     margin: 0;
                 }
 
-                .message {
-                    line-height: 32px;
-                    color: var(--secondary-text-color);
-                }
-
+                /* As high as a warning's row, so the card keeps to its rows. */
                 .empty {
                     display: flex;
                     align-items: center;
-                    gap: 10px;
-                    line-height: 32px;
-                    color: var(--secondary-text-color);
+                    min-height: 32px;
                 }
 
                 /* The icon's circle is drawn 2px inside its box, so the box moves left to line the circle up with the title. */
                 .empty ha-icon {
-                    flex: none;
-                    margin-inline: -2px 2px;
+                    margin-inline-start: -2px;
                     color: var(--success-color, #43a047);
                 }
 
@@ -960,7 +1029,9 @@ export class FmiWarningsCard extends LitElement {
                  * The gaps between the parts grow by --grow while the content leaves room under it. The list keeps apart from
                  * the timeline and the warnings that have ended from the line, even with no room left over.
                  */
-                ha-card > :not(:first-child, .overlay) {
+                ha-card > .look-header ~ .band,
+                ha-card > .look-header ~ .empty,
+                ha-card > .look-header ~ .body {
                     margin-top: var(--grow, 0px);
                 }
 
@@ -1241,16 +1312,8 @@ export class FmiWarningsCard extends LitElement {
                     opacity: 0.75;
                 }
 
-                .look-disc.l-quiet {
-                    --look-state: var(--success-color, #43a047);
-                }
-
                 .look-line-main.l-quiet {
                     color: var(--success-color, #43a047);
-                }
-
-                .look-line-main.l-muted {
-                    color: var(--secondary-text-color);
                 }
 
                 .l-tap {

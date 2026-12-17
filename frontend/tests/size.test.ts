@@ -57,6 +57,9 @@ function box(target: Element, top: number, height: number): void {
     target.getBoundingClientRect = () => ({ top, bottom: top + height, height, width: 300 }) as DOMRect;
 }
 
+/** No title and no icon, so no header. */
+const BARE = { title: " ", icon_mode: "custom" };
+
 /**
  * Fills the card's rows with its list starting `top` px from the card's top and its content `content` px tall, of which
  * the list shows `shown` px, and 16 px of padding and 1 px of border under it. Without a list, its last part ends at `top`.
@@ -106,7 +109,7 @@ describe("the card's size", () => {
         ["the default", {}, 3],
         ["no timeline", { show_timeline: false }, 2],
     ])("leaves its rows to its content in a sections view, held no lower than its least rows with %s", async (_name, extra, least) => {
-        expect((await card(extra)).getGridOptions()).toEqual({ columns: 12, min_columns: 9, min_rows: least });
+        expect((await card(extra)).getGridOptions()).toEqual({ columns: 12, min_columns: 9, max_columns: 12, min_rows: least });
     });
 
     it("asks for its own rows, or those of its height, in a sections view", async () => {
@@ -150,13 +153,20 @@ describe("the card's size", () => {
 
 describe("filling the rows of a sections view", () => {
     it("ends on the whole row its content needs, the room left over in its gaps", async () => {
-        const element = await card({}, "grid");
+        const element = await card(BARE, "grid");
         // 120 to the list, a list of 100 and 17 under it: 237 px, on four rows of 248. The 11 px left over, less half a pixel,
         // go to the gap between the timeline and the list, as the card has no title.
         fill(element, 120, 100);
         expect(one(element, "ha-card").style.minHeight).toBe("248px");
         expect(one(element, "ha-card").style.getPropertyValue("--grow")).toBe("10.5px");
         expect(one(element, ".body").style.maxHeight).toBe("none");
+    });
+
+    it("counts no gap for an element that something else put in the card, as card-mod does", async () => {
+        const element = await card(BARE, "grid");
+        one(element, "ha-card").prepend(document.createElement("card-mod"));
+        fill(element, 120, 100);
+        expect(one(element, "ha-card").style.getPropertyValue("--grow")).toBe("10.5px");
     });
 
     it("grows a gap by 12 px at most", async () => {
@@ -193,10 +203,22 @@ describe("filling the rows of a sections view", () => {
         expect(one(element, "ha-card").style.minHeight).toBe("376px");
     });
 
-    it("ends on a whole row under a message too", async () => {
-        const element = await card({}, "grid", hass([], "unavailable"));
-        fill(element, 60, 0);
-        expect(one(element, "ha-card").style.minHeight).toBe("120px");
+    it("ends on a whole row under a problem too, whatever it was before, and sets none when held", async () => {
+        const element = await card({}, "grid");
+        fill(element, 120, 100);
+        element.hass = hass([], "unavailable");
+        await element.updateComplete;
+        const haCard = one(element, "ha-card");
+        // As tall as it was made, until that is taken back, and then the 82 px the message needs.
+        haCard.getBoundingClientRect = () => ({ height: parseFloat(haCard.style.minHeight) || 82 }) as DOMRect;
+        const fillRows = () => (element as unknown as { fillRows(): void }).fillRows();
+        fillRows();
+        expect(haCard.style.minHeight).toBe("120px");
+        expect(haCard.style.getPropertyValue("--grow")).toBe("0px");
+        element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY, rows: 5 });
+        await element.updateComplete;
+        fillRows();
+        expect(haCard.style.minHeight).toBe("");
     });
 
     it.each([
@@ -243,7 +265,7 @@ describe("a held card's timeline", () => {
     });
 
     it("gives a held card's spare room to its gaps first, then to its rows, and keeps the rest under them", async () => {
-        const element = await card({ rows: 6 }, "grid");
+        const element = await card({ ...BARE, rows: 6 }, "grid");
         const haCard = one(element, "ha-card");
         const rows = element.shadowRoot!.querySelectorAll(".summary").length;
         // 20 px to spare: the one gap, between the timeline and the list, takes 12, and the rows share the rest less half a pixel.

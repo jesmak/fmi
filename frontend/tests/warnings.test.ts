@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Warning } from "../src/types";
 import { moment, pastWarnings, startOfDay, timeline, visibleWarnings } from "../src/warnings";
@@ -307,5 +307,21 @@ describe("timeline", () => {
         // Chile starts daylight saving time at midnight on Sunday 6 September 2026, so that day has no midnight.
         const { days } = timeline([], Date.parse("2026-09-05T12:00:00-04:00"), "en", "America/Santiago");
         expect(days.map(({ label }) => label)).toEqual(["Sat", "Sun", "Mon"]);
+    });
+});
+
+describe("the formatters", () => {
+    it("are made once for each language and set of options", () => {
+        const made = vi.spyOn(Intl, "DateTimeFormat");
+        const now = Date.parse("2026-10-19T14:00:00+03:00");
+        const at = (language: string) => moment("2026-10-20T03:00:00+03:00", now, language, "Europe/Tallinn", true);
+        const first = at("sv");
+        const count = made.mock.calls.length;
+        expect(count).toBeGreaterThan(0);
+        expect(at("sv")).toBe(first);
+        expect(made.mock.calls.length).toBe(count);
+        at("de");
+        expect(made.mock.calls.length).toBeGreaterThan(count);
+        made.mockRestore();
     });
 });

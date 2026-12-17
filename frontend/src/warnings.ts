@@ -4,6 +4,17 @@ import type { HassEntity, HomeAssistant } from "./hass";
 import type { Warning } from "./types";
 
 const DAY_MS = 86_400_000;
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** A formatter, made once for each language and set of options, as making one takes far longer than using it. */
+export function formatter(language: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+    const key = JSON.stringify([language, options]);
+    const kept = formatters.get(key) ?? new Intl.DateTimeFormat(language, options);
+    formatters.set(key, kept);
+    return kept;
+}
+
 /** A bar is drawn at least 22 px wide, about 11 % of the narrowest timeline, so lanes are packed as if it were. */
 const MIN_BAR = 11;
 /** Room between two bars sharing a lane, in percent. */
@@ -93,13 +104,13 @@ export function moment(time: string, now: number, language: string, timeZone?: s
     const at = Date.parse(time);
     const [then, today] = [clock(at, timeZone), clock(now, timeZone)];
     const days = (Date.UTC(then.year, then.month - 1, then.day) - Date.UTC(today.year, today.month - 1, today.day)) / DAY_MS;
-    const day = new Intl.DateTimeFormat(language, {
+    const day = formatter(language, {
         ...(Math.abs(days) < 7 ? { weekday: "short" } : { day: "numeric", month: "numeric" }),
         timeZone,
     }).format(at);
     // hourCycle rather than hour12: false, which some engines turn into a clock that reads 24.00 at midnight.
     const cycle = hour12 === undefined ? {} : hour12 ? { hour12: true } : { hourCycle: "h23" as const };
-    const hours = new Intl.DateTimeFormat(language, { hour: "numeric", minute: "2-digit", ...cycle, timeZone }).format(at);
+    const hours = formatter(language, { hour: "numeric", minute: "2-digit", ...cycle, timeZone }).format(at);
     return `${day} ${hours}`;
 }
 
@@ -174,7 +185,7 @@ export function timeline(shown: Shown[], now: number, language: string, timeZone
     const at = (time: number) => ((time - first) / (last - first)) * 100;
     // Named by the calendar date, not the moment the day starts, which is still the day before where clocks jump at midnight.
     const today = clock(now, timeZone);
-    const weekday = new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" });
+    const weekday = formatter(language, { weekday: "short", timeZone: "UTC" });
     return {
         days: starts.slice(0, -1).map((start, day) => ({
             label: weekday.format(Date.UTC(today.year, today.month - 1, today.day + day)),
@@ -225,7 +236,7 @@ function offset(time: number, timeZone?: string): number {
 
 /** What a time zone's clock and calendar read at a moment, by their parts rather than a formatted string's layout. */
 function clock(time: number, timeZone?: string): Record<"year" | "month" | "day" | "hour" | "minute" | "second", number> {
-    const parts = new Intl.DateTimeFormat("en-US", {
+    const parts = formatter("en-US", {
         timeZone,
         hourCycle: "h23",
         year: "numeric",

@@ -731,13 +731,15 @@ var TYPE_ICONS = {
   seaWaterHeight: "mdi:waves-arrow-up",
   seaIcing: "mdi:snowflake-alert"
 };
+var QUIET_ICON = "mdi:check-circle-outline";
+var QUIET_COLOR = "var(--success-color, #43a047)";
 var FALLBACK_ICON = "mdi:alert-outline";
 
 // src/editor-parts.ts
-function helperOf(text, name) {
+function helperOf(text, name, title = "") {
   const key = `editor.${name}_helper`;
   const helper = text(key);
-  return helper === key ? void 0 : helper;
+  return helper === key ? void 0 : helper.replace("{title}", () => title);
 }
 function dropdown(name, values, text) {
   return {
@@ -828,8 +830,12 @@ var en_default = {
     invalid_list_rows: "Invalid list_rows. It must be a whole number of at least 1.",
     invalid_hide_scrollbar: "Invalid hide_scrollbar. It must be true or false.",
     invalid_layout: "Invalid layout. It must be full or line.",
-    no_entity: "Entity {entity} not found",
-    not_warnings: "{entity} is not a warnings sensor of the fmi integration",
+    invalid_icon_mode: "Invalid icon_mode. It must be auto or custom.",
+    invalid_icon_color: "Invalid icon_color. It must be true or false.",
+    title: "Weather warnings",
+    no_entity: "Select a warnings sensor in the card's settings",
+    not_found: "Warnings sensor not found",
+    not_warnings: "The selected sensor is not a warnings sensor",
     unavailable: "The warnings are not available right now",
     no_warnings: "No warnings",
     now: "now",
@@ -874,7 +880,13 @@ var en_default = {
     layout_full: "Full",
     layout_line: "Line",
     title: "Title",
-    icon: "Icon",
+    title_helper: "Left empty, the title shown is {title}. If a space is set as its content, the title is hidden. With no title and no icon the whole header is hidden.",
+    icon_mode: "Icon",
+    icon_mode_auto: "Automatic",
+    icon_mode_custom: "Custom",
+    icon: "Custom icon",
+    icon_helper: "Left empty, no icon is shown",
+    icon_color: "Colour the icon by state",
     show_timeline: "Show the timeline",
     show_timeline_helper: "Today and the next two days, a bar for each warning",
     show_past: "Show ended warnings",
@@ -896,8 +908,12 @@ var fi_default = {
     invalid_list_rows: "Virheellinen list_rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n 1.",
     invalid_hide_scrollbar: "Virheellinen hide_scrollbar. Sen on oltava true tai false.",
     invalid_layout: "Virheellinen layout. Sen on oltava full tai line.",
-    no_entity: "Entiteetti\xE4 {entity} ei l\xF6ydy",
-    not_warnings: "{entity} ei ole fmi-integraation varoitusanturi",
+    invalid_icon_mode: "Virheellinen icon_mode. Sen on oltava auto tai custom.",
+    invalid_icon_color: "Virheellinen icon_color. Sen on oltava true tai false.",
+    title: "S\xE4\xE4varoitukset",
+    no_entity: "Valitse varoitusanturi kortin asetuksista",
+    not_found: "Varoitusanturia ei l\xF6ydy",
+    not_warnings: "Valittu anturi ei ole varoitusanturi",
     unavailable: "Varoitukset eiv\xE4t ole juuri nyt saatavilla",
     no_warnings: "Ei varoituksia",
     now: "nyt",
@@ -942,7 +958,13 @@ var fi_default = {
     layout_full: "T\xE4ysi",
     layout_line: "Rivi",
     title: "Otsikko",
-    icon: "Kuvake",
+    title_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 otsikkona n\xE4ytet\xE4\xE4n {title}. Jos sis\xE4ll\xF6ksi asetetaan v\xE4lily\xF6nti, otsikko piilotetaan. Ilman otsikkoa ja kuvaketta koko otsikkorivi piilotetaan.",
+    icon_mode: "Kuvake",
+    icon_mode_auto: "Automaattinen",
+    icon_mode_custom: "Oma",
+    icon: "Oma kuvake",
+    icon_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 kuvaketta ei n\xE4ytet\xE4",
+    icon_color: "V\xE4rit\xE4 kuvake tilan mukaan",
     show_timeline: "N\xE4yt\xE4 aikajana",
     show_timeline_helper: "T\xE4m\xE4 p\xE4iv\xE4 ja kaksi seuraavaa, palkki kullekin varoitukselle",
     show_past: "N\xE4yt\xE4 p\xE4\xE4ttyneet",
@@ -987,10 +1009,21 @@ function browserLanguage() {
 }
 
 // src/types.ts
+var ICON_MODES = ["auto", "custom"];
+function iconModeOf(config) {
+  return config.icon_mode ?? (config.icon ? "custom" : "auto");
+}
 var LAYOUTS = ["full", "line"];
 
 // src/warnings.ts
 var DAY_MS = 864e5;
+var formatters = /* @__PURE__ */ new Map();
+function formatter(language, options) {
+  const key = JSON.stringify([language, options]);
+  const kept = formatters.get(key) ?? new Intl.DateTimeFormat(language, options);
+  formatters.set(key, kept);
+  return kept;
+}
 var MIN_BAR = 11;
 var BAR_GAP = 1;
 function isWarningsSensor(entity) {
@@ -1024,12 +1057,12 @@ function moment(time, now, language, timeZone, hour12) {
   const at = Date.parse(time);
   const [then, today] = [clock(at, timeZone), clock(now, timeZone)];
   const days = (Date.UTC(then.year, then.month - 1, then.day) - Date.UTC(today.year, today.month - 1, today.day)) / DAY_MS;
-  const day = new Intl.DateTimeFormat(language, {
+  const day = formatter(language, {
     ...Math.abs(days) < 7 ? { weekday: "short" } : { day: "numeric", month: "numeric" },
     timeZone
   }).format(at);
   const cycle = hour12 === void 0 ? {} : hour12 ? { hour12: true } : { hourCycle: "h23" };
-  const hours = new Intl.DateTimeFormat(language, { hour: "numeric", minute: "2-digit", ...cycle, timeZone }).format(at);
+  const hours = formatter(language, { hour: "numeric", minute: "2-digit", ...cycle, timeZone }).format(at);
   return `${day} ${hours}`;
 }
 function pastWarnings(rows, now, count) {
@@ -1066,7 +1099,7 @@ function timeline(shown, now, language, timeZone) {
   const last = starts[TIMELINE_DAYS];
   const at = (time) => (time - first) / (last - first) * 100;
   const today = clock(now, timeZone);
-  const weekday = new Intl.DateTimeFormat(language, { weekday: "short", timeZone: "UTC" });
+  const weekday = formatter(language, { weekday: "short", timeZone: "UTC" });
   return {
     days: starts.slice(0, -1).map((start, day) => ({
       label: weekday.format(Date.UTC(today.year, today.month - 1, today.day + day)),
@@ -1107,7 +1140,7 @@ function offset(time, timeZone) {
   return Date.UTC(year, month - 1, day, hour, minute, second) - Math.floor(time / 1e3) * 1e3;
 }
 function clock(time, timeZone) {
-  const parts = new Intl.DateTimeFormat("en-US", {
+  const parts = formatter("en-US", {
     timeZone,
     hourCycle: "h23",
     year: "numeric",
@@ -1131,18 +1164,22 @@ function clock(time, timeZone) {
 // src/editor.ts
 var DEFAULTS = {
   layout: LAYOUTS[0],
+  icon_mode: ICON_MODES[0],
+  icon_color: true,
   show_timeline: true,
   show_past: true,
   list_rows: DEFAULT_LIST_ROWS
 };
 function schema(hass, config, text) {
   const line = config.layout === "line";
+  const customIcon = iconModeOf(config) === "custom";
   return [
     layoutField(LAYOUTS, text),
-    ...line ? [] : [
-      { name: "title", selector: { text: {} } },
-      { name: "icon", selector: { icon: {} } }
-    ],
+    ...line ? [] : [{ name: "title", selector: { text: {} } }],
+    dropdown("icon_mode", ICON_MODES, text),
+    ...customIcon ? [{ name: "icon", selector: { icon: {} } }] : [],
+    // Without an icon there is nothing to colour.
+    ...customIcon && !config.icon ? [] : [{ name: "icon_color", selector: { boolean: {} } }],
     { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
     ...line ? [] : [{ name: "show_timeline", selector: { boolean: {} } }],
     { name: "show_past", selector: { boolean: {} } },
@@ -1164,7 +1201,7 @@ var FmiWarningsCardEditor = class extends i4 {
     return b2`
             <ha-form
                 .hass=${this.hass}
-                .data=${{ ...DEFAULTS, ...this.config }}
+                .data=${{ ...DEFAULTS, ...this.config, icon_mode: iconModeOf(this.config) }}
                 .schema=${schema(this.hass, this.config, (key) => this.text(key))}
                 .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry) => this.helper(entry.name)}
@@ -1174,10 +1211,10 @@ var FmiWarningsCardEditor = class extends i4 {
   }
   valueChanged(event) {
     const config = { ...event.detail.value };
-    if (!config.title?.trim()) {
+    if (config.title == null) {
       delete config.title;
     }
-    if (!config.icon) {
+    if (!config.icon || config.icon_mode === ICON_MODES[0]) {
       delete config.icon;
     }
     for (const [key, value] of Object.entries(DEFAULTS)) {
@@ -1191,7 +1228,7 @@ var FmiWarningsCardEditor = class extends i4 {
     return translate(this.language(), key);
   }
   helper(name) {
-    return helperOf((key) => this.text(key), name);
+    return helperOf((key) => this.text(key), name, this.text("common.title"));
   }
   language() {
     return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
@@ -1269,7 +1306,7 @@ var lookScroll = /* @__PURE__ */ (() => i`
         overflow-y: auto;
         scrollbar-gutter: stable;
         scrollbar-color: auto;
-        --look-before-bar: max(6px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        --look-before-bar: max(4px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
         margin-inline-end: calc(-1 * (var(--look-before-bar) + var(--look-bar, 0px)));
         padding-inline-end: var(--look-before-bar);
     }
@@ -1451,6 +1488,208 @@ function measureLine(root, drawn) {
   const rest = empty(long) || !cut(long) ? "words" : !empty(short) && !cut(short) ? "icons" : "none";
   return { rest, label };
 }
+var PROBLEM_ICONS = {
+  /** Nothing has been chosen in the card's settings yet. */
+  setup: "mdi:cog-outline",
+  /** What is chosen doesn't exist, or the card can't draw it. */
+  missing: "mdi:help-circle-outline",
+  /** It exists, but has no data right now. */
+  unavailable: "mdi:cloud-off-outline"
+};
+var IDS_GAP_PX = 6;
+var IDS_EDGE_PX = 8;
+var lookMessage = /* @__PURE__ */ (() => i`
+    .look-message {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--secondary-text-color);
+        --mdc-icon-size: 20px;
+    }
+
+    .look-message > ha-icon {
+        flex: none;
+        display: flex;
+    }
+
+    .look-message-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .look-header + .look-message:not(.look-middle) {
+        margin-top: 8px;
+    }
+
+    .look-message.look-middle {
+        flex: 1 1 auto;
+        box-sizing: border-box;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .look-message.look-middle:not(.look-beside) {
+        flex-direction: column;
+        gap: 6px;
+        --mdc-icon-size: 24px;
+    }
+
+    .look-plot > .look-message.look-middle {
+        position: absolute;
+        inset: 0;
+        padding: 0 12px;
+    }
+
+    /* Beside its icon the text has one line, and the button after it stays whole. */
+    .look-message.look-beside .look-message-text {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .look-message.look-beside .look-message-words {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* A 24 px target that leaves the line 18 px high. */
+    .look-ids-button {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        width: 24px;
+        height: 24px;
+        margin: -3px 0;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        vertical-align: middle;
+        line-height: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        --mdc-icon-size: 16px;
+    }
+
+    .look-ids-button ha-icon {
+        display: flex;
+    }
+
+    .look-ids-button.look-pinned {
+        background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+    }
+
+    .look-ids-button:focus-visible {
+        outline: 2px solid var(--primary-color);
+    }
+
+    @media (hover: hover) {
+        .look-ids-button:hover {
+            background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+        }
+    }
+
+    /* The tooltip's box, in the top layer, where no card clips it. */
+    .look-ids {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        box-sizing: border-box;
+        max-width: calc(100vw - 16px);
+        padding: 6px 8px;
+        border-radius: 8px;
+        border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.25));
+        background: var(--card-background-color, #fff);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        color: var(--primary-text-color);
+        font-size: 11px;
+        line-height: 15px;
+        text-align: start;
+        overflow-wrap: anywhere;
+        user-select: text;
+    }
+`)();
+var shownIds;
+function hideIds() {
+  shownIds?.togglePopover(false);
+}
+function showIds(button) {
+  const popup = button.nextElementSibling;
+  popup.togglePopover(true);
+  const at = button.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = popup;
+  const left = Math.min(at.left + at.width / 2 - width / 2, window.innerWidth - width - IDS_EDGE_PX);
+  const above = at.top - IDS_GAP_PX - height;
+  popup.style.left = `${Math.max(left, IDS_EDGE_PX)}px`;
+  popup.style.top = `${above >= IDS_EDGE_PX ? above : at.bottom + IDS_GAP_PX}px`;
+  shownIds = popup;
+  window.addEventListener("scroll", hideIds, true);
+}
+function enterIds(event) {
+  const button = event.currentTarget;
+  button.popoverTargetElement = button.nextElementSibling;
+  if (event.pointerType === "mouse" && !button.classList.contains("look-pinned")) showIds(button);
+}
+function leaveIds(event) {
+  const button = event.currentTarget;
+  if (event.pointerType === "mouse" && !button.classList.contains("look-pinned")) {
+    button.nextElementSibling.togglePopover(false);
+  }
+}
+function pinIds(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  const button = event.currentTarget;
+  if (button.classList.toggle("look-pinned")) showIds(button);
+  else button.nextElementSibling.togglePopover(false);
+}
+function closingIds(event) {
+  if (event.newState !== "closed") return;
+  const popup = event.currentTarget;
+  popup.previousElementSibling?.classList.remove("look-pinned");
+  if (shownIds === popup) {
+    shownIds = void 0;
+    window.removeEventListener("scroll", hideIds, true);
+  }
+}
+function idsInfo(ids) {
+  return b2`<button
+            class="look-ids-button"
+            type="button"
+            aria-label=${ids.join(", ")}
+            @pointerenter=${enterIds}
+            @pointerleave=${leaveIds}
+            @click=${pinIds}
+        >
+            <ha-icon icon="mdi:information-outline"></ha-icon>
+        </button>
+        <div class="look-ids" popover="auto" @beforetoggle=${closingIds} @click=${(event) => event.stopPropagation()}>
+            ${ids.map((id) => b2`<div>${id}</div>`)}
+        </div>`;
+}
+function message(classes, icon2, text, ids) {
+  return b2`<div class="look-message ${classes}">
+        <ha-icon icon=${icon2}></ha-icon>
+        <div class="look-message-text">
+            <span class="look-message-words" title=${classes.includes("look-beside") ? text : A}>${text}</span>
+            ${ids.length ? idsInfo(ids) : A}
+        </div>
+    </div>`;
+}
+function problem(kind, text, { ids = [], beside = false } = {}) {
+  return message(beside ? "look-middle look-beside" : "look-middle", PROBLEM_ICONS[kind], text, ids);
+}
+function nothingToShow(icon2, text, { middle = false, beside = false } = {}) {
+  return message(`${middle ? "look-middle" : ""} ${middle && beside ? "look-beside" : ""}`.trim(), icon2, text, []);
+}
 var DIALOG_MIN_PX = 320;
 var DIALOG_EDGE_PX = 8;
 var lookDialog = /* @__PURE__ */ (() => i`
@@ -1460,6 +1699,8 @@ var lookDialog = /* @__PURE__ */ (() => i`
         margin: 0;
         box-sizing: border-box;
         flex-direction: column;
+        /* The browser's own limit leaves a dialog narrower than its card in a narrow window. */
+        max-width: none;
         max-height: min(70vh, 480px);
         border: 1px solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
         border-radius: var(--ha-card-border-radius, 12px);
@@ -1482,6 +1723,31 @@ var lookDialog = /* @__PURE__ */ (() => i`
         background: rgba(0, 0, 0, 0.2);
     }
 
+    /* A dialog over a whole card dims that card alone. The backdrop stays, clear, as it takes the clicks beside it. */
+    .look-dims {
+        position: relative;
+    }
+
+    .look-dims dialog::backdrop {
+        background: none;
+    }
+
+    .look-dims:has(dialog:modal)::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 10;
+        border-radius: inherit;
+        background: rgba(0, 0, 0, 0.6);
+        animation: look-dim-in var(--ha-animation-duration-normal, 250ms) ease;
+    }
+
+    @keyframes look-dim-in {
+        from {
+            opacity: 0;
+        }
+    }
+
     @keyframes look-dialog-in {
         from {
             opacity: 0;
@@ -1490,7 +1756,8 @@ var lookDialog = /* @__PURE__ */ (() => i`
     }
 
     @media (prefers-reduced-motion: reduce) {
-        .look-dialog {
+        .look-dialog,
+        .look-dims:has(dialog:modal)::after {
             animation: none;
         }
     }
@@ -1571,10 +1838,10 @@ function markFade(part) {
 }
 var onScroll = (event) => markFade(event.currentTarget);
 var ScrollFade = class {
-  constructor(host, parts, indicator) {
+  constructor(host, parts, hidesBar = () => false) {
     this.host = host;
     this.parts = parts;
-    this.indicator = indicator;
+    this.hidesBar = hidesBar;
     /** Each followed part with the children whose size it watches. */
     this.followed = /* @__PURE__ */ new Map();
     this.resized = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver((entries) => {
@@ -1603,8 +1870,8 @@ var ScrollFade = class {
     }
   }
   follow() {
-    const indicator = this.indicator();
-    const now = new Set(indicator === "scrollbar" ? [] : this.parts());
+    const hidesBar = this.hidesBar();
+    const now = new Set(this.parts());
     for (const part of [...this.followed.keys()]) {
       if (!now.has(part)) {
         this.forget(part);
@@ -1616,7 +1883,7 @@ var ScrollFade = class {
         this.resized?.observe(part);
       }
       part.classList.add("fades");
-      part.classList.toggle("scroll-hidden", indicator === "fade");
+      part.classList.toggle("scroll-hidden", hidesBar);
       const before = this.followed.get(part) ?? [];
       const children = [...part.children];
       before.filter((child) => !children.includes(child)).forEach((child) => this.resized?.unobserve(child));
@@ -1716,7 +1983,7 @@ var FmiWarningsCard = class extends i4 {
     new ScrollFade(
       this,
       () => this.renderRoot.querySelectorAll(".body"),
-      () => this.config?.hide_scrollbar ? "fade" : "both"
+      () => this.config?.hide_scrollbar === true
     );
   }
   static getConfigElement() {
@@ -1727,7 +1994,7 @@ var FmiWarningsCard = class extends i4 {
     return { entity: hass ? warningsSensors(hass)[0] ?? "" : "" };
   }
   setConfig(config) {
-    if (!config || typeof config.entity !== "string" || config.entity === "") {
+    if (!config || config.entity != null && typeof config.entity !== "string") {
       throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
     }
     const removed = removedOptions(config);
@@ -1751,9 +2018,17 @@ var FmiWarningsCard = class extends i4 {
     if (config.layout != null && !LAYOUTS.includes(config.layout)) {
       throw new Error(translate(browserLanguage(), "common.invalid_layout"));
     }
+    if (config.icon_mode != null && !ICON_MODES.includes(config.icon_mode)) {
+      throw new Error(translate(browserLanguage(), "common.invalid_icon_mode"));
+    }
+    if (config.icon_color != null && typeof config.icon_color !== "boolean") {
+      throw new Error(translate(browserLanguage(), "common.invalid_icon_color"));
+    }
     this.config = {
       ...config,
-      title: typeof config.title === "string" && config.title.trim() ? config.title : void 0,
+      entity: config.entity ?? "",
+      // YAML reads a title such as 2026 as a number.
+      title: config.title === void 0 || config.title === null ? void 0 : String(config.title),
       icon: typeof config.icon === "string" && config.icon.trim() ? config.icon : void 0
     };
   }
@@ -1767,10 +2042,11 @@ var FmiWarningsCard = class extends i4 {
    */
   getGridOptions() {
     if (this.config?.layout === "line") {
-      return { columns: 12, min_columns: 6, rows: 1, min_rows: 1, max_rows: 1 };
+      return { columns: 12, min_columns: 6, max_columns: 12, rows: 1, min_rows: 1, max_rows: 1 };
     }
     const rows = gridRows(this.config ?? {});
-    return { columns: 12, min_columns: 9, min_rows: minRows(this.config ?? {}), ...rows === void 0 ? {} : { rows } };
+    const least = minRows(this.config ?? {});
+    return { columns: 12, min_columns: 9, max_columns: 12, min_rows: least, ...rows === void 0 ? {} : { rows } };
   }
   /** A warning moves from coming up to in force, and one that has expired goes, between the sensor's updates. */
   connectedCallback() {
@@ -1787,6 +2063,11 @@ var FmiWarningsCard = class extends i4 {
     this.resizes?.disconnect();
     cancelAnimationFrame(this.frame ?? 0);
     this.stopFollowing();
+    const dialog = this.renderRoot?.querySelector("dialog.look-dialog");
+    if (dialog?.open) {
+      this.opened = void 0;
+      dialog.close();
+    }
   }
   shouldUpdate(changed) {
     const previous = changed.get("hass");
@@ -1870,19 +2151,67 @@ var FmiWarningsCard = class extends i4 {
     if (this.config.layout === "line") {
       return this.renderLine();
     }
-    const { title, icon: icon2 } = this.config;
     const held = !!this.heightStyle();
-    const headed = !!(title || icon2);
-    const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", headed ? "titled" : ""].filter(Boolean).join(" ");
-    const header = headed ? b2`<div class="look-header">
-                  ${icon2 ? b2`<span class="look-disc"><ha-icon icon=${icon2}></ha-icon></span>` : A}
-                  <h1 class="look-title" title=${title ?? ""}>${title ?? ""}</h1>
-              </div>` : A;
+    const trouble = this.trouble();
+    const header = this.header(trouble !== void 0);
+    const classes = [held ? "held" : "follows", this.sliding ? "sliding look-sliding" : "", header === A ? "" : "titled"].filter(Boolean).join(" ");
     return b2`
             <ha-card class=${classes} style=${this.cardStyle()}>
-                ${header} ${this.content(this.config.entity, held)} ${held ? this.overlay() : A}
+                ${header} ${trouble ?? this.content(held)} ${held ? this.overlay() : A}
             </ha-card>
         `;
+  }
+  /** Why there is nothing to show: no sensor chosen, or one that is missing, has no data or is of another kind. */
+  trouble() {
+    const beside = this.config?.layout === "line";
+    const id = this.config.entity;
+    const entity = this.hass?.states[id];
+    if (!id) {
+      return problem("setup", this.text("common.no_entity"), { beside });
+    }
+    if (!entity) {
+      return problem("missing", this.text("common.not_found"), { ids: [id], beside });
+    }
+    if (entity.state === "unavailable" || entity.state === "unknown") {
+      return problem("unavailable", this.text("common.unavailable"), { beside });
+    }
+    return isWarningsSensor(entity) ? void 0 : problem("missing", this.text("common.not_warnings"), { ids: [id], beside });
+  }
+  /** The icon and the title, none without both. Over a problem only those that the configuration itself has. */
+  header(inTrouble) {
+    const title = (this.config?.title ?? (inTrouble ? "" : this.text("common.title"))).trim();
+    const disc = this.disc(inTrouble);
+    return title || disc !== A ? b2`<div class="look-header">
+                  ${disc}
+                  <h1 class="look-title" title=${title}>${title}</h1>
+              </div>` : A;
+  }
+  /**
+   * The icon, the same in both layouts: the type of the warning that matters most, dimmed while it is still to come, or a
+   * check with none, unless the user has chosen one, and in that warning's colour unless the user has turned it off. A
+   * problem has no warning to go by, so it leaves only the user's own icon, with no colour.
+   */
+  disc(inTrouble) {
+    const custom = iconModeOf(this.config) === "custom";
+    const first = this.foremost();
+    const picture = custom ? this.config.icon : inTrouble ? void 0 : first ? icon(first.warning) : QUIET_ICON;
+    if (!picture) {
+      return A;
+    }
+    const colored = !inTrouble && this.config.icon_color !== false;
+    const color = first ? LEVEL_COLORS[first.warning.level].background : QUIET_COLOR;
+    return b2`<span
+            class="look-disc ${colored && first && !first.active ? "l-upcoming" : ""}"
+            style=${colored ? `--look-state:${color}` : A}
+            ><ha-icon icon=${picture}></ha-icon
+        ></span>`;
+  }
+  /** The warning that matters most: the most severe in force, else the next to start. */
+  foremost() {
+    const { shown } = this.list;
+    const severity = ({ warning }) => LEVELS.indexOf(warning.level);
+    const inForce = shown.filter(({ active }) => active);
+    return inForce.length ? inForce.reduce((best, item) => severity(item) > severity(best) ? item : best) : shown[0];
   }
   updated() {
     const card = this.renderRoot.querySelector("ha-card");
@@ -1904,40 +2233,35 @@ var FmiWarningsCard = class extends i4 {
     }
   }
   /**
-   * The line: the most severe warning in force, else the next to start, dimmed while it is still to come, with its time
-   * and how many more there are. With none, that there are none and the latest that has ended. A sensor that can't be
-   * read says so, quietly and with no disc.
+   * The line: the warning that matters most, dimmed while it is still to come, with its time and how many more there are.
+   * With none, that there are none and the latest that has ended.
    */
   renderLine() {
-    const entity = this.hass?.states[this.config.entity];
-    const message = !entity ? this.text("common.no_entity", { entity: this.config.entity }) : entity.state === "unavailable" || entity.state === "unknown" ? this.text("common.unavailable") : !isWarningsSensor(entity) ? this.text("common.not_warnings", { entity: this.config.entity }) : void 0;
-    if (message !== void 0) {
+    const trouble = this.trouble();
+    const disc = this.disc(trouble !== void 0);
+    if (trouble) {
       this.lineKey = void 0;
-      return this.line(A, b2`<span class="look-line-main l-muted" title=${message}>${message}</span>`, []);
+      return this.line(disc, trouble, []);
     }
     const { now, shown, past } = this.list;
-    const severity = ({ warning: warning2 }) => LEVELS.indexOf(warning2.level);
-    const inForce = shown.filter(({ active: active2 }) => active2);
-    const first = inForce.length ? inForce.reduce((best, item) => severity(item) > severity(best) ? item : best) : shown[0];
+    const first = this.foremost();
     if (!first) {
       const latest = past[0];
       this.lineKey = latest ? this.list.pastKeys.get(latest.warning) : void 0;
       return this.line(
-        b2`<span class="look-disc l-quiet"><ha-icon icon="mdi:check-circle-outline"></ha-icon></span>`,
+        disc,
         b2`<span class="look-line-main l-quiet">${this.text("common.no_warnings")}</span>`,
         latest ? [{ long: `${latest.warning.event} ${this.ended(latest, now)}` }] : []
       );
     }
     const { warning, active } = first;
     this.lineKey = this.list.keys.get(warning);
-    const color = LEVEL_COLORS[warning.level].background;
     const start = active || warning.onset === null ? this.text("common.now") : this.moment(warning.onset, now).split(" ")[0];
     const others = shown.length - 1;
     return this.line(
-      b2`<span class="look-disc ${active ? "" : "l-upcoming"}" style="--look-state:${color}"
-                ><ha-icon icon=${icon(warning)}></ha-icon><span class="visually-hidden">${this.text(`levels.${warning.level}`)}</span></span
-            >`,
-      b2`<span class="look-line-main ${active ? "" : "l-upcoming"}" title=${warning.event}>${warning.event}</span>`,
+      disc,
+      b2`<span class="visually-hidden">${this.text(`levels.${warning.level}`)}</span>
+                <span class="look-line-main ${active ? "" : "l-upcoming"}" title=${warning.event}>${warning.event}</span>`,
       [
         { long: this.period(warning, active, now), icon: "mdi:clock-outline", short: start },
         ...others > 0 ? [{ long: this.text("line.more", { n: String(others) }), icon: "mdi:plus", short: others }] : []
@@ -1984,17 +2308,7 @@ var FmiWarningsCard = class extends i4 {
     window.removeEventListener("scroll", this.place, true);
   }
   /** The timeline in a band of its own over the list, the warnings' rows and those that have ended, which scrolls when it is long. */
-  content(entityId, held) {
-    const entity = this.hass?.states[entityId];
-    if (!entity) {
-      return b2`<div class="message">${this.text("common.no_entity", { entity: entityId })}</div>`;
-    }
-    if (entity.state === "unavailable" || entity.state === "unknown") {
-      return b2`<div class="message">${this.text("common.unavailable")}</div>`;
-    }
-    if (!isWarningsSensor(entity)) {
-      return b2`<div class="message">${this.text("common.not_warnings", { entity: entityId })}</div>`;
-    }
+  content(held) {
     const { now, shown, keys, past, pastKeys } = this.list;
     const covered = held && this.opened !== void 0;
     const ended = past.length ? b2`<div class="past">
@@ -2008,9 +2322,7 @@ var FmiWarningsCard = class extends i4 {
                   </div>
               </div>` : A;
     if (!shown.length) {
-      return b2`<div class="empty">
-                    <ha-icon icon="mdi:check-circle-outline"></ha-icon><span>${this.text("common.no_warnings")}</span>
-                </div>
+      return b2`<div class="empty">${nothingToShow(QUIET_ICON, this.text("common.no_warnings"))}</div>
                 ${past.length ? b2`<div class="body look-scroll" ?inert=${covered}>${ended}</div>` : A}`;
     }
     const timeline2 = this.config?.show_timeline === false ? A : this.timeline(shown, now, keys, held);
@@ -2175,7 +2487,7 @@ var FmiWarningsCard = class extends i4 {
       case "24":
         return false;
       case "system":
-        return new Intl.DateTimeFormat(void 0, { hour: "numeric" }).resolvedOptions().hour12;
+        return formatter(void 0, { hour: "numeric" }).resolvedOptions().hour12;
       default:
         return void 0;
     }
@@ -2230,11 +2542,19 @@ var FmiWarningsCard = class extends i4 {
     if (!card) {
       return;
     }
+    if (card.querySelector(":scope > .look-message")) {
+      setSpare(card, 0, { gaps: 0, lines: 0 });
+      card.style.minHeight = "";
+      if (this.layout === "grid" && !this.heightStyle()) {
+        card.style.minHeight = `${wholeRows(card.getBoundingClientRect().height - SLACK_PX2)}px`;
+      }
+      return;
+    }
     const body = card.querySelector(":scope > .body");
     const box = card.getBoundingClientRect();
     const style = getComputedStyle(card);
     const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
-    const parts = [...card.children].filter((part) => !part.classList.contains("overlay"));
+    const parts = [...card.children].filter((part) => part.matches(".look-header, .band, .empty, .body"));
     const gapsAbove = Math.max(body ? parts.indexOf(body) : parts.length - 1, 0);
     const gapsInside = body?.querySelector(":scope > .rows + .past") ? 1 : 0;
     const lines = body?.querySelectorAll(".summary").length ?? 0;
@@ -2319,6 +2639,7 @@ var FmiWarningsCard = class extends i4 {
       lookHeader,
       lookLine,
       lookDialog,
+      lookMessage,
       i`
                 :host {
                     display: block;
@@ -2386,23 +2707,16 @@ var FmiWarningsCard = class extends i4 {
                     margin: 0;
                 }
 
-                .message {
-                    line-height: 32px;
-                    color: var(--secondary-text-color);
-                }
-
+                /* As high as a warning's row, so the card keeps to its rows. */
                 .empty {
                     display: flex;
                     align-items: center;
-                    gap: 10px;
-                    line-height: 32px;
-                    color: var(--secondary-text-color);
+                    min-height: 32px;
                 }
 
                 /* The icon's circle is drawn 2px inside its box, so the box moves left to line the circle up with the title. */
                 .empty ha-icon {
-                    flex: none;
-                    margin-inline: -2px 2px;
+                    margin-inline-start: -2px;
                     color: var(--success-color, #43a047);
                 }
 
@@ -2410,7 +2724,9 @@ var FmiWarningsCard = class extends i4 {
                  * The gaps between the parts grow by --grow while the content leaves room under it. The list keeps apart from
                  * the timeline and the warnings that have ended from the line, even with no room left over.
                  */
-                ha-card > :not(:first-child, .overlay) {
+                ha-card > .look-header ~ .band,
+                ha-card > .look-header ~ .empty,
+                ha-card > .look-header ~ .body {
                     margin-top: var(--grow, 0px);
                 }
 
@@ -2691,16 +3007,8 @@ var FmiWarningsCard = class extends i4 {
                     opacity: 0.75;
                 }
 
-                .look-disc.l-quiet {
-                    --look-state: var(--success-color, #43a047);
-                }
-
                 .look-line-main.l-quiet {
                     color: var(--success-color, #43a047);
-                }
-
-                .look-line-main.l-muted {
-                    color: var(--secondary-text-color);
                 }
 
                 .l-tap {

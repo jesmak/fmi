@@ -23,9 +23,13 @@ export interface Warning {
 
 export interface FmiWarningsCardConfig extends LovelaceCardConfig, SizeConfig {
     entity: string;
+    /** Left out, the card's own title. Only spaces is none. */
     title?: string;
-    /** An icon in a disc before the title. */
+    /** `auto` is the icon of the warning that matters most, `custom` the one in `icon`, or none without one. An `icon` without a mode is `custom`. */
+    icon_mode?: IconMode | null;
     icon?: string;
+    /** Whether the icon takes the colour of the warning that matters most. On unless false. */
+    icon_color?: boolean | null;
     show_timeline?: boolean;
     /** The last few warnings that have ended or were cancelled, under those in force. On unless false. */
     show_past?: boolean;
@@ -33,6 +37,13 @@ export interface FmiWarningsCardConfig extends LovelaceCardConfig, SizeConfig {
     hide_scrollbar?: boolean;
     /** The whole card, or a single row with the warning that matters most. */
     layout?: Layout;
+}
+
+export const ICON_MODES = ["auto", "custom"] as const;
+type IconMode = (typeof ICON_MODES)[number];
+
+export function iconModeOf(config: Pick<FmiWarningsCardConfig, "icon_mode" | "icon">): IconMode {
+    return config.icon_mode ?? (config.icon ? "custom" : "auto");
 }
 
 export type Layout = "full" | "line";

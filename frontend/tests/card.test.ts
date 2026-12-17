@@ -62,6 +62,10 @@ function text(node: Element | null | undefined): string {
     return (node?.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
+function iconOf(root: ShadowRoot): string | null | undefined {
+    return root.querySelector(".look-disc ha-icon")?.getAttribute("icon");
+}
+
 describe("fmi-warnings-card", () => {
     beforeEach(() => {
         vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval"] });
@@ -287,9 +291,17 @@ describe("fmi-warnings-card", () => {
         expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")).toBe("height: 100%");
     });
 
-    it("has no title when it is only spaces", async () => {
-        const element = await card(hass("orange", [WIND]), { entity: ENTITY, title: "   " });
-        expect(element.shadowRoot!.querySelector(".card-title")).toBeNull();
+    it("has its own title without one, another in the viewer's language, and none when it is only spaces", async () => {
+        const title = async (config: Record<string, unknown>, language = "fi") => {
+            const state = hass("orange", [WIND]);
+            const root = (await card({ ...state, locale: { ...state.locale, language } }, { entity: ENTITY, ...config })).shadowRoot!;
+            return text(root.querySelector(".look-title"));
+        };
+        expect(await title({})).toBe("Säävaroitukset");
+        expect(await title({}, "en")).toBe("Weather warnings");
+        expect(await title({ title: "Mökki" })).toBe("Mökki");
+        expect(await title({ title: 2026 })).toBe("2026");
+        expect(await title({ title: "   " })).toBe("");
     });
 
     it("says from when a warning has no end, and now when it has no start", async () => {
@@ -326,14 +338,52 @@ describe("fmi-warnings-card", () => {
         expect(text((await card(state)).shadowRoot!.querySelector(".time"))).toBe("now – Tue 03:00");
     });
 
-    it("puts the icon in a disc before the title, and has a header for an icon alone", async () => {
-        const titled = (await card(hass("orange", [WIND]), { entity: ENTITY, title: "Varoitukset", icon: "mdi:alert" })).shadowRoot!;
-        expect(titled.querySelector(".look-header .look-disc ha-icon")!.getAttribute("icon")).toBe("mdi:alert");
-        const alone = (await card(hass("orange", [WIND]), { entity: ENTITY, icon: "mdi:alert" })).shadowRoot!;
-        expect(alone.querySelector(".look-header .look-disc")).not.toBeNull();
+    it("has a header for a title or an icon alone, and none without both", async () => {
+        const root = async (config: Record<string, unknown>) =>
+            (await card(hass("orange", [WIND]), { entity: ENTITY, ...config })).shadowRoot!;
+        const alone = await root({ title: " ", icon: "mdi:alert" });
+        expect(iconOf(alone)).toBe("mdi:alert");
         expect(alone.querySelector("ha-card")!.classList.contains("titled")).toBe(true);
-        const none = (await card(hass("orange", [WIND]), { entity: ENTITY })).shadowRoot!;
+        const titled = await root({ icon_mode: "custom" });
+        expect(text(titled.querySelector(".look-header"))).toBe("Säävaroitukset");
+        expect(iconOf(titled)).toBeUndefined();
+        const none = await root({ title: " ", icon_mode: "custom" });
         expect(none.querySelector(".look-header")).toBeNull();
+        expect(none.querySelector("ha-card")!.classList.contains("titled")).toBe(false);
+    });
+
+    // A yellow warning in force since the morning, which the orange one in force outranks.
+    const EARLIER: Warning = { ...PEDESTRIANS, onset: "2026-10-19T08:00:00+03:00", expires: "2026-10-19T20:00:00+03:00" };
+
+    it.each([
+        ["the most severe in force", [EARLIER, WIND], "mdi:weather-windy", "orange", false],
+        ["the next to start, dimmed, while none is in force", [PEDESTRIANS], "mdi:walk", "amber", true],
+        ["a green check with none", [], "mdi:check-circle-outline", "success", false],
+    ])("takes its icon and colour in both layouts from %s", async (_name, warnings, icon, color, dimmed) => {
+        for (const layout of ["full", "line"]) {
+            const root = (await card(hass("orange", warnings), { entity: ENTITY, layout })).shadowRoot!;
+            const disc = root.querySelector<HTMLElement>(".look-disc")!;
+            expect(iconOf(root)).toBe(icon);
+            expect(disc.getAttribute("style")).toContain(`--${color}-color`);
+            expect(disc.classList.contains("l-upcoming")).toBe(dimmed);
+        }
+    });
+
+    it("gives an icon of the user's own the same colour, unless the colour is off", async () => {
+        for (const layout of ["full", "line"]) {
+            const disc = async (config: Record<string, unknown>) =>
+                (await card(hass("none", [PEDESTRIANS]), { entity: ENTITY, layout, ...config })).shadowRoot!.querySelector(".look-disc")!;
+            const own = await disc({ icon: "mdi:alert" });
+            expect(own.querySelector("ha-icon")!.getAttribute("icon")).toBe("mdi:alert");
+            expect(own.getAttribute("style")).toContain("--amber-color");
+            const plain = await disc({ icon_color: false });
+            expect(plain.querySelector("ha-icon")!.getAttribute("icon")).toBe("mdi:walk");
+            expect(plain.getAttribute("style")).toBeNull();
+            expect(plain.classList.contains("l-upcoming")).toBe(false);
+            // Automatic leaves an icon kept in the YAML unread.
+            const auto = await disc({ icon_mode: "auto", icon: "mdi:alert" });
+            expect(auto.querySelector("ha-icon")!.getAttribute("icon")).toBe("mdi:walk");
+        }
     });
 
     it("leaves the timeline out when asked to", async () => {
@@ -348,18 +398,42 @@ describe("fmi-warnings-card", () => {
         expect(root.querySelector(".timeline")).toBeNull();
     });
 
-    it("tells a missing, unavailable or wrong sensor apart", async () => {
-        const missing = await card(hass("none"), { entity: "sensor.fmi_nowhere" });
-        expect(text(missing.shadowRoot!.querySelector(".message"))).toBe("Entiteettiä sensor.fmi_nowhere ei löydy");
-        const unavailable = await card(hass("unavailable"));
-        expect(text(unavailable.shadowRoot!.querySelector(".message"))).toBe("Varoitukset eivät ole juuri nyt saatavilla");
-        const other = await card(hass("none"), { entity: "sensor.other" });
-        expect(text(other.shadowRoot!.querySelector(".message"))).toBe("sensor.other ei ole fmi-integraation varoitusanturi");
+    it("tells a sensor not chosen, missing, unavailable or of another kind apart, its ID only in the popup", async () => {
+        for (const layout of ["full", "line"]) {
+            const says = async (state: string, entity?: string) => {
+                const root = (await card(hass(state), { entity, layout })).shadowRoot!;
+                expect(root.querySelector(".look-title, .look-disc, .body, .empty")).toBeNull();
+                expect(root.querySelector(".look-message")!.classList.contains("look-beside")).toBe(layout === "line");
+                return [text(root.querySelector(".look-message-words")), text(root.querySelector(".look-ids"))];
+            };
+            expect(await says("none")).toEqual(["Valitse varoitusanturi kortin asetuksista", ""]);
+            expect(await says("none", "sensor.fmi_nowhere")).toEqual(["Varoitusanturia ei löydy", "sensor.fmi_nowhere"]);
+            expect(await says("unavailable", ENTITY)).toEqual(["Varoitukset eivät ole juuri nyt saatavilla", ""]);
+            expect(await says("none", "sensor.other")).toEqual(["Valittu anturi ei ole varoitusanturi", "sensor.other"]);
+        }
     });
 
-    it("needs an entity", () => {
-        const element = document.createElement("fmi-warnings-card") as FmiWarningsCard;
-        expect(() => element.setConfig({ type: "custom:fmi-warnings-card" } as never)).toThrow();
+    it("keeps only the user's own icon, without a colour, and title over a problem", async () => {
+        const root = (await card(hass("unavailable"), { entity: ENTITY, title: "Mökki", icon: "mdi:alert" })).shadowRoot!;
+        expect(text(root.querySelector(".look-title"))).toBe("Mökki");
+        expect(iconOf(root)).toBe("mdi:alert");
+        expect(root.querySelector(".look-disc")!.getAttribute("style")).toBeNull();
+        const line = (await card(hass("unavailable"), { entity: ENTITY, layout: "line", icon: "mdi:alert" })).shadowRoot!;
+        expect(iconOf(line)).toBe("mdi:alert");
+        expect(line.querySelector(".look-disc")!.getAttribute("style")).toBeNull();
+    });
+
+    it("refuses an entity that isn't text, and an unknown icon mode or colour", () => {
+        const set = (config: Record<string, unknown>) => () =>
+            (document.createElement("fmi-warnings-card") as FmiWarningsCard).setConfig({
+                type: "custom:fmi-warnings-card",
+                entity: ENTITY,
+                ...config,
+            } as never);
+        expect(set({ entity: [ENTITY] })).toThrow(/fmi/);
+        expect(set({ icon_mode: "none" })).toThrow(/icon_mode/);
+        expect(set({ icon_color: "red" })).toThrow(/icon_color/);
+        expect(set({ icon_mode: null, icon_color: null })).not.toThrow();
     });
 
     it("carries the whole title and each warning's name as a tooltip, as either may be cut short", async () => {
@@ -484,7 +558,11 @@ describe("fmi-warnings-card", () => {
 });
 
 describe("the editor", () => {
-    type Form = HTMLElement & { data: Record<string, unknown>; schema: Array<{ name: string }> };
+    type Form = HTMLElement & {
+        data: Record<string, unknown>;
+        schema: Array<{ name: string }>;
+        computeHelper: (entry: { name: string }) => string;
+    };
 
     async function editor(config: Record<string, unknown>): Promise<{ form: Form; saved: unknown[] }> {
         const element = document.createElement("fmi-warnings-card-editor");
@@ -504,7 +582,7 @@ describe("the editor", () => {
     it("leaves the title, the timeline and the list's rows out for the line, and the default layout out of the configuration", async () => {
         const { form, saved } = await editor({ layout: "line" });
         const names = form.schema.map((entry) => entry.name);
-        expect(names).toEqual(["layout", "entity", "show_past"]);
+        expect(names).toEqual(["layout", "icon_mode", "icon_color", "entity", "show_past"]);
         form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, layout: "full" } } }));
         expect(saved).toEqual([{ type: "custom:fmi-warnings-card", entity: ENTITY }]);
     });
@@ -533,10 +611,38 @@ describe("the editor", () => {
         expect(form.schema.map((entry) => entry.name)).not.toContain("list_rows");
     });
 
-    it("leaves a title of only spaces out of the configuration", async () => {
+    it("keeps a title of a space, which is none, and says the card's own title in its helper", async () => {
         const { form, saved } = await editor({});
-        form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, title: "   " } } }));
-        expect(saved).toEqual([{ type: "custom:fmi-warnings-card", entity: ENTITY }]);
+        expect(form.computeHelper({ name: "title" })).toContain("näytetään Säävaroitukset.");
+        form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, title: " " } } }));
+        form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, title: undefined } } }));
+        expect(saved).toEqual([
+            { type: "custom:fmi-warnings-card", entity: ENTITY, title: " " },
+            { type: "custom:fmi-warnings-card", entity: ENTITY },
+        ]);
+    });
+
+    it.each([
+        ["the automatic icon", {}, "auto", ["icon_mode", "icon_color"]],
+        ["an icon written without a mode", { icon: "mdi:alert" }, "custom", ["icon_mode", "icon", "icon_color"]],
+        ["no icon, with nothing to colour", { icon_mode: "custom" }, "custom", ["icon_mode", "icon"]],
+    ])("offers the fields of %s", async (_name, config, mode, fields) => {
+        const { form } = await editor(config);
+        expect(form.data.icon_mode).toBe(mode);
+        expect(form.schema.map((entry) => entry.name).filter((name) => name.startsWith("icon"))).toEqual(fields);
+    });
+
+    it("saves no icon as a custom one left empty, and the automatic one as nothing", async () => {
+        const { form, saved } = await editor({ icon: "mdi:alert" });
+        const base = { type: "custom:fmi-warnings-card", entity: ENTITY };
+        for (const change of [{ icon: undefined }, { icon_mode: "auto" }, { icon_color: false }]) {
+            form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, ...change } } }));
+        }
+        expect(saved).toEqual([
+            { ...base, icon_mode: "custom" },
+            base,
+            { ...base, icon_mode: "custom", icon: "mdi:alert", icon_color: false },
+        ]);
     });
 });
 
@@ -872,7 +978,7 @@ describe("the line layout", () => {
 
     it("is one row, at least six columns wide", async () => {
         const element = await card(hass("orange", [WIND]), LINE);
-        expect(element.getGridOptions()).toEqual({ columns: 12, min_columns: 6, rows: 1, min_rows: 1, max_rows: 1 });
+        expect(element.getGridOptions()).toEqual({ columns: 12, min_columns: 6, max_columns: 12, rows: 1, min_rows: 1, max_rows: 1 });
         expect(element.getCardSize()).toBe(2);
     });
 
@@ -892,12 +998,6 @@ describe("the line layout", () => {
     it("says there are none, with nothing after it when there is no history", async () => {
         const root = (await card(hass("none", []), LINE)).shadowRoot!;
         expect(said(root)).toEqual(["Ei varoituksia", ""]);
-    });
-
-    it("says quietly that the sensor can't be read, with no disc", async () => {
-        const root = (await card(hass("unavailable"), LINE)).shadowRoot!;
-        expect(text(root.querySelector(".look-line-main.l-muted"))).toBe("Varoitukset eivät ole juuri nyt saatavilla");
-        expect(root.querySelector(".look-disc")).toBeNull();
     });
 
     it("opens its warning in a dialog at the card from a tap or Enter, and gives the focus back when it closes", async () => {
@@ -1011,9 +1111,19 @@ describe("the line layout", () => {
         expect(root.querySelector("dialog")).toBeNull();
     });
 
-    it("takes a title that isn't text as none", () => {
-        const element = document.createElement("fmi-warnings-card") as FmiWarningsCard;
-        expect(() => element.setConfig({ type: "custom:fmi-warnings-card", entity: ENTITY, title: 2026 } as never)).not.toThrow();
+    it("closes its dialog when the card leaves the page, so the line opens it again when back", async () => {
+        const element = await card(hass("orange", [WIND]), LINE);
+        const root = element.shadowRoot!;
+        root.querySelector<HTMLElement>("ha-card")!.click();
+        await element.updateComplete;
+        expect(root.querySelector("dialog")!.open).toBe(true);
+        element.remove();
+        document.body.append(element);
+        await element.updateComplete;
+        expect(root.querySelector("dialog")).toBeNull();
+        root.querySelector<HTMLElement>("ha-card")!.click();
+        await element.updateComplete;
+        expect(root.querySelector("dialog")!.open).toBe(true);
     });
 
     it("refuses an unknown layout", () => {

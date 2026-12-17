@@ -1,17 +1,17 @@
 /**
- * The card's visual editor: the layout, the title and its icon, the warnings sensor, the timeline, the warnings that have ended and
- * the list's greatest height. The line leaves out the title, the icon, the timeline and the list's height. `rows`, `height` and
+ * The card's visual editor: the layout, the title, the icon and its colour, the warnings sensor, the timeline, the warnings that
+ * have ended and the list's greatest height. The line leaves out the title, the timeline and the list's height. `rows`, `height` and
  * `hide_scrollbar` are set in YAML only.
  */
 import { LitElement, html, nothing } from "lit";
 import type { TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 
-import { helperOf, layoutField, listRowsField } from "./editor-parts";
+import { dropdown, helperOf, layoutField, listRowsField } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { DEFAULT_LIST_ROWS, heightStyle } from "./list-size";
 import { browserLanguage, translate } from "./localize/localize";
-import { LAYOUTS } from "./types";
+import { ICON_MODES, LAYOUTS, iconModeOf } from "./types";
 import type { FmiWarningsCardConfig } from "./types";
 import { warningsSensors } from "./warnings";
 
@@ -21,6 +21,8 @@ interface SchemaEntry {
 
 const DEFAULTS: Record<string, unknown> = {
     layout: LAYOUTS[0],
+    icon_mode: ICON_MODES[0],
+    icon_color: true,
     show_timeline: true,
     show_past: true,
     list_rows: DEFAULT_LIST_ROWS,
@@ -29,14 +31,14 @@ const DEFAULTS: Record<string, unknown> = {
 function schema(hass: HomeAssistant, config: FmiWarningsCardConfig, text: (key: string) => string) {
     // The line has no title, timeline or list. It names the latest warning that has ended while none is in force.
     const line = config.layout === "line";
+    const customIcon = iconModeOf(config) === "custom";
     return [
         layoutField(LAYOUTS, text),
-        ...(line
-            ? []
-            : [
-                  { name: "title", selector: { text: {} } },
-                  { name: "icon", selector: { icon: {} } },
-              ]),
+        ...(line ? [] : [{ name: "title", selector: { text: {} } }]),
+        dropdown("icon_mode", ICON_MODES, text),
+        ...(customIcon ? [{ name: "icon", selector: { icon: {} } }] : []),
+        // Without an icon there is nothing to colour.
+        ...(customIcon && !config.icon ? [] : [{ name: "icon_color", selector: { boolean: {} } }]),
         { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
         ...(line ? [] : [{ name: "show_timeline", selector: { boolean: {} } }]),
         { name: "show_past", selector: { boolean: {} } },
@@ -59,7 +61,7 @@ export class FmiWarningsCardEditor extends LitElement {
         return html`
             <ha-form
                 .hass=${this.hass}
-                .data=${{ ...DEFAULTS, ...this.config }}
+                .data=${{ ...DEFAULTS, ...this.config, icon_mode: iconModeOf(this.config) }}
                 .schema=${schema(this.hass, this.config, (key) => this.text(key))}
                 .computeLabel=${(entry: SchemaEntry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry: SchemaEntry) => this.helper(entry.name)}
@@ -70,10 +72,12 @@ export class FmiWarningsCardEditor extends LitElement {
 
     private valueChanged(event: CustomEvent<{ value: FmiWarningsCardConfig }>): void {
         const config: FmiWarningsCardConfig = { ...event.detail.value };
-        if (!config.title?.trim()) {
+        // A title of a space stays, as it is how the card is set to have none. Home Assistant leaves out one cleared in the form.
+        if (config.title == null) {
             delete config.title;
         }
-        if (!config.icon) {
+        // The automatic icon has no icon of its own, and one kept in the YAML would turn the mode back.
+        if (!config.icon || config.icon_mode === ICON_MODES[0]) {
             delete config.icon;
         }
         // The defaults are shown in the form but left out of the configuration.
@@ -90,7 +94,7 @@ export class FmiWarningsCardEditor extends LitElement {
     }
 
     private helper(name: string): string | undefined {
-        return helperOf((key) => this.text(key), name);
+        return helperOf((key) => this.text(key), name, this.text("common.title"));
     }
 
     private language(): string {
