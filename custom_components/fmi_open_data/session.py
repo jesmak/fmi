@@ -3,6 +3,7 @@ import logging
 import re
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 import requests
@@ -157,6 +158,11 @@ def _series(root: ElementTree.Element) -> list[dict[str, Any]]:
     return series
 
 
+def description_kind(query_id: str) -> str:
+    """Which of FMI's two parameter descriptions covers the query."""
+    return "forecast" if "::forecast" in query_id else "observation"
+
+
 def feature_url(lang: str, params: dict[str, Any]) -> str:
     url = API_GET_FEATURE_URL.replace("${lang}", lang)
     for key, value in params.items():
@@ -179,11 +185,18 @@ class FMISession:
         return None if response.status_code == 304 else (response.content, response.headers.get("ETag"))
 
     def _get(self, url: str, headers: dict[str, str]) -> requests.Response:
-        _LOGGER.debug(f"Downloading from FMI (url={url})")
+        # The query carries the place's coordinates, which stay out of the logs.
+        _LOGGER.debug(f"Downloading from FMI ({urlsplit(url).netloc})")
+        failure = None
         try:
             response = requests.get(url=url, headers={"User-Agent": USER_AGENT, **headers}, timeout=self._timeout)
         except RequestException as exception:
-            raise FMIException(f"Communication error {exception}") from exception
+            # requests' text names the URL when the connection fails, so only the kinds of error are told, and the
+            # error is raised outside the handler so that it isn't chained to requests' error either.
+            cause = getattr(exception.args[0], "reason", None) if exception.args else None
+            failure = type(exception).__name__ + (f" ({type(cause).__name__})" if cause is not None else "")
+        if failure is not None:
+            raise FMIException(f"Communication error {failure}")
         status = f"{response.status_code} {response.reason or ''}".strip()
         if response.status_code == 400:
             # FMI explains itself in several ExceptionTexts, such as "Too long time interval requested!" and then the
@@ -427,8 +440,7 @@ class FMISession:
 
     def get_parameter_descriptions(self, lang: str, query_id: str) -> dict[str, tuple[str | None, str | None]]:
         """Return {parameter name: (label, unit)} for the query's property set."""
-        kind = "forecast" if "forecast::" in query_id else "observation"
-        root = self._xml(API_GET_PARAMS_URL.replace("${lang}", lang).replace("${property}", kind))
+        root = self._xml(API_GET_PARAMS_URL.replace("${lang}", lang).replace("${property}", description_kind(query_id)))
 
         result = {}
         for prop in root.findall("./omop:component/omop:ObservableProperty", NAMESPACES):
@@ -440,6 +452,3 @@ class FMISession:
             unit = uom.attrib.get("uom") if uom is not None else None
             result[name] = (label.text if label is not None else None, unit.replace("degC", "°C") if unit is not None else None)
         return result
-
-    def get_unit(self, lang: str, query_id: str, param_name: str) -> str | None:
-        return self.get_parameter_descriptions(lang, query_id).get(param_name.lower(), (None, None))[1]

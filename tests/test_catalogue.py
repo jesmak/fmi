@@ -70,6 +70,12 @@ class FakeSession:
         return {"t2m": ("Ilman lämpötila", "°C"), "ta_pt1h_avg": ("Ilman lämpötila", "°C"), "ta_pt1h_max": ("Ilman lämpötila", "°C")}
 
 
+@pytest.fixture(autouse=True)
+def _descriptions(monkeypatch):
+    """The descriptions come through the cache the measurements share."""
+    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", FakeSession)
+
+
 async def _catalogue(hass: HomeAssistant, monkeypatch):
     hass.config.latitude, hass.config.longitude = 60.17, 24.94
     FakeSession.requests = []

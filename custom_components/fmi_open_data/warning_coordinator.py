@@ -32,14 +32,25 @@ class WarningFeed:
         # The feed is a few megabytes and changes a few times a day, so it is asked for only when it has changed.
         self._etag: str | None = None
         self._fetched_at: datetime | None = None
+        # When the feed last failed, and why.
+        self._failure: tuple[datetime, str] | None = None
         self._lock = asyncio.Lock()
 
     async def async_alerts(self) -> list[CapAlert]:
         """The messages in the feed. Raises FMIException or ParseError when the feed cannot be read."""
         async with self._lock:
             now = dt_util.utcnow()
+            # A failure is reused as well, so that while FMI is down the places don't each ask again.
+            # A new error each time, as raising the same one again would add to its traceback every time.
+            if self._failure is not None and now - self._failure[0] < FEED_REUSE_TIME:
+                raise FMIException(self._failure[1])
             if self._fetched_at is None or now - self._fetched_at >= FEED_REUSE_TIME:
-                self._alerts, self._etag = await self._hass.async_add_executor_job(self._read)
+                try:
+                    self._alerts, self._etag = await self._hass.async_add_executor_job(self._read)
+                except (FMIException, ParseError) as exception:
+                    self._failure = (now, str(exception))
+                    raise
+                self._failure = None
                 self._fetched_at = now
             return list(self._alerts)
 

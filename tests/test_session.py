@@ -90,13 +90,6 @@ def test_parameter_labels_and_units(monkeypatch):
     assert set(descriptions) == {"t2m", "ws_10min", "r_1h"}
 
 
-def test_units(monkeypatch):
-    session = _session(monkeypatch, "fmi_parameters.xml")
-
-    assert session.get_unit("eng", "fmi::observations::weather::simple", "T2M") == "°C"
-    assert session.get_unit("eng", "fmi::observations::weather::simple", "unknown") is None
-
-
 def test_station_coverage_says_which_station_reported_what(monkeypatch):
     # Real hourly observations around Helsinki: Harmaja, on an island, has no precipitation gauge.
     fields, stations = _session(monkeypatch, "fmi_station_coverage.xml").get_station_coverage("fin", {})
@@ -149,6 +142,26 @@ def test_a_document_is_downloaded_only_when_it_has_changed(monkeypatch):
     assert FMISession().get_changed_document("feed", 'W/"abc"') is None
     assert FMISession().get_changed_document("feed", 'W/"old"') == (b"<feed />", 'W/"abc"')
     assert sent == [None, 'W/"abc"', 'W/"old"']
+
+
+def test_a_failed_connection_keeps_the_coordinates_out_of_its_error(monkeypatch):
+    from requests import ConnectionError as RequestsConnectionError
+    from urllib3.exceptions import MaxRetryError
+
+    url = "/wfs?request=getFeature&storedquery_id=fmi::forecast::harmonie::surface::point::simple&latlon=60.1234,24.5678"
+
+    def get(url, headers, timeout):
+        raise RequestsConnectionError(MaxRetryError(None, url, ConnectionRefusedError("Connection refused")))
+
+    monkeypatch.setattr("custom_components.fmi_open_data.session.requests.get", get)
+
+    with pytest.raises(FMIException) as raised:
+        FMISession().get_document(f"https://opendata.fmi.fi{url}")
+
+    assert str(raised.value) == "Communication error ConnectionError (ConnectionRefusedError)"
+    # Home Assistant prints a chained error's text in the traceback.
+    assert raised.value.__cause__ is None
+    assert raised.value.__context__ is None
 
 
 ICE_QUERY = {"storedquery_id": "fmi::observations::seaice::manual::timevaluepair", "fmisid": "100655"}

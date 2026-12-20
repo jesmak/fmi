@@ -27,7 +27,8 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.location import distance
 
 from .const import API_FINLAND_BBOX, API_TIME_FORMAT, DOMAIN
-from .session import TIMEVALUEPAIR, FMIException, FMIRefused, FMISession
+from .query_coordinator import async_parameter_descriptions
+from .session import TIMEVALUEPAIR, FMIException, FMIRefused, FMISession, description_kind
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -125,10 +126,10 @@ async def async_catalogue(hass: HomeAssistant, lang: str) -> Catalogue:
         if not fields:
             continue
         kind = KIND_STATIONS if query_stations else KIND_POINT if "::forecast" in query_id else KIND_PLACE
-        metadata = "forecast" if "::forecast" in query_id else "observation"
+        metadata = description_kind(query_id)
         if metadata not in descriptions:
             try:
-                descriptions[metadata] = await hass.async_add_executor_job(FMISession().get_parameter_descriptions, lang, query_id)
+                descriptions[metadata] = await async_parameter_descriptions(hass, lang, query_id)
             except FMIException:
                 descriptions[metadata] = {}
         # A forecast's fixed points are places by geoid, an observation's stations by fmisid.

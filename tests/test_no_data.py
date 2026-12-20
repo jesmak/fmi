@@ -5,6 +5,8 @@ holds for it, not from how many empty updates it has seen, so these tests drive
 get_feature directly and move the timestamps around.
 """
 
+import asyncio
+import threading
 from datetime import timedelta
 
 import pytest
@@ -32,8 +34,8 @@ from custom_components.fmi_open_data.const import (
     DOMAIN,
     STRUCTURE_VERSION,
 )
-from custom_components.fmi_open_data.query_coordinator import FMIQueryCoordinator
-from custom_components.fmi_open_data.session import FMIRefused
+from custom_components.fmi_open_data.query_coordinator import WIDENED_KEEP, FMIQueryCoordinator, async_parameter_descriptions
+from custom_components.fmi_open_data.session import FMIException, FMIRefused
 
 OBSERVATION_QUERY = "fmi::observations::weather::simple"
 ENTRY_DATA = {
@@ -68,7 +70,8 @@ class FakeApi:
         self.says_limit = says_limit
         self.windows: list[str | None] = []
         self.refusals = 0
-        self.unit_lookups = 0
+        self.description_downloads = 0
+        self.units = {"t2m": "°C"}
 
     def get_feature(self, lang, params, target_param, get_latest, negative_as_zero=False):
         self.windows.append(params.get("starttime"))
@@ -107,9 +110,9 @@ class FakeApi:
     def list_parameters(self, lang, params):
         return self.parameters
 
-    def get_unit(self, *_):
-        self.unit_lookups += 1
-        return "°C"
+    def get_parameter_descriptions(self, lang, query_id):
+        self.description_downloads += 1
+        return {name: (None, unit) for name, unit in self.units.items()}
 
 
 def _parse(stamp: str):
@@ -291,8 +294,91 @@ async def test_the_unit_is_looked_up_once(hass: HomeAssistant, monkeypatch):
     await _coordinator(entry).async_refresh()
     await hass.async_block_till_done()
 
-    assert api.unit_lookups == 1
+    assert api.description_downloads == 1
     assert _coordinator(entry).data["unit"] == "°C"
+
+
+async def test_the_units_are_downloaded_once_for_every_setup(hass: HomeAssistant, monkeypatch):
+    api = FakeApi(age=timedelta(hours=1))
+    entry = await _setup(hass, monkeypatch, api)
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert api.description_downloads == 1
+    assert _coordinator(entry).data["unit"] == "°C"
+
+
+async def test_a_failed_download_of_the_units_is_tried_again(hass: HomeAssistant, monkeypatch):
+    api = FakeApi(age=timedelta(hours=1))
+    fetch = api.get_parameter_descriptions
+
+    def down(lang, query_id):
+        raise FMIException("FMI answered 503 Service Unavailable")
+
+    api.get_parameter_descriptions = down
+    entry = await _setup(hass, monkeypatch, api)
+    assert _coordinator(entry).data is None
+
+    api.get_parameter_descriptions = fetch
+    await _coordinator(entry).async_refresh()
+
+    assert _coordinator(entry).data["unit"] == "°C"
+
+
+class SlowDescriptions:
+    """Holds every download of the descriptions until released."""
+
+    def __init__(self):
+        self.release = threading.Event()
+        self.downloads = 0
+
+    def get_parameter_descriptions(self, lang, query_id):
+        self.downloads += 1
+        self.release.wait(5)
+        return {"t2m": ("Air temperature", "°C")}
+
+
+async def _started(api: SlowDescriptions, *calls):
+    tasks = [asyncio.ensure_future(call) for call in calls]
+    while not api.downloads:
+        await asyncio.sleep(0.01)
+    return tasks
+
+
+async def test_measurements_starting_at_once_share_one_download_of_the_units(hass: HomeAssistant, monkeypatch):
+    api = SlowDescriptions()
+    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda: api)
+
+    # Two queries of the same kind, observations, have the same descriptions.
+    first, second = await _started(
+        api,
+        async_parameter_descriptions(hass, "eng", OBSERVATION_QUERY),
+        async_parameter_descriptions(hass, "eng", "fmi::observations::weather::hourly::simple"),
+    )
+    api.release.set()
+
+    assert await first == await second == {"t2m": ("Air temperature", "°C")}
+    assert api.downloads == 1
+
+
+async def test_a_cancelled_measurement_leaves_the_shared_download_of_the_units_working(hass: HomeAssistant, monkeypatch):
+    api = SlowDescriptions()
+    monkeypatch.setattr("custom_components.fmi_open_data.query_coordinator.FMISession", lambda: api)
+
+    cancelled, waiting = await _started(
+        api, async_parameter_descriptions(hass, "eng", OBSERVATION_QUERY), async_parameter_descriptions(hass, "eng", OBSERVATION_QUERY)
+    )
+    cancelled.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await cancelled
+    # A measurement that comes while the download is still on its way waits for the same one.
+    later = asyncio.ensure_future(async_parameter_descriptions(hass, "eng", OBSERVATION_QUERY))
+    await asyncio.sleep(0.05)
+    api.release.set()
+
+    assert await waiting == await later == {"t2m": ("Air temperature", "°C")}
+    assert api.downloads == 1
 
 
 async def test_switching_the_issues_off_clears_one_already_raised(hass: HomeAssistant, monkeypatch):
@@ -374,6 +460,25 @@ async def test_fmis_limit_is_asked_for_once(hass: HomeAssistant, monkeypatch):
     assert hass.states.get(SENSOR).state == "1.5"
 
 
+async def test_a_value_older_than_the_poll_window_is_looked_for_once_an_hour(hass: HomeAssistant, monkeypatch, freezer):
+    api = FakeApi(age=timedelta(hours=13))
+    entry = await _setup(hass, monkeypatch, api, **{CONF_NO_DATA_ISSUE_HOURS: 24})
+    calls = len(api.windows)
+
+    freezer.tick(timedelta(minutes=5))
+    await _refresh(hass, entry)
+
+    # The plain poll only, and the value found by the wider query an hour ago is still shown.
+    assert len(api.windows) == calls + 1
+    assert hass.states.get(SENSOR).state == "1.5"
+    assert hass.states.get(STALE_SENSOR).state == "off"
+
+    freezer.tick(WIDENED_KEEP)
+    await _refresh(hass, entry)
+
+    assert len(api.windows) == calls + 3
+
+
 async def test_the_learned_limit_serves_the_next_outage(hass: HomeAssistant, monkeypatch):
     api = FakeApi(age=timedelta(hours=100), max_window=WEEK)
     entry = await _setup(hass, monkeypatch, api, **{CONF_NO_DATA_ISSUE_HOURS: 200})
@@ -388,12 +493,13 @@ async def test_the_learned_limit_serves_the_next_outage(hass: HomeAssistant, mon
     assert api.refusals == 1
 
 
-async def test_a_learned_limit_refused_again_says_nothing(hass: HomeAssistant, monkeypatch):
+async def test_a_learned_limit_refused_again_says_nothing(hass: HomeAssistant, monkeypatch, freezer):
     """FMI lowering its limit later is not learned again, and costs one refusal a poll rather than a loop."""
     api = FakeApi(age=timedelta(hours=100), max_window=WEEK)
     entry = await _setup(hass, monkeypatch, api, **{CONF_NO_DATA_ISSUE_HOURS: 200})
     api.max_window = timedelta(hours=72)
     api.age = None
+    freezer.tick(WIDENED_KEEP)
 
     await _refresh(hass, entry)
 

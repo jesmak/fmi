@@ -41,8 +41,29 @@ export function isWarningsSensor(entity: HassEntity | undefined): entity is Hass
     return Array.isArray(entity?.attributes?.warnings) && Array.isArray(entity?.attributes?.warning_types);
 }
 
-/** The event entity of the sensor's place, on the same device: the one that fires each warning issued, updated or cancelled. */
+const eventsByRegistry = new WeakMap<object, Map<string, string | undefined>>();
+
+/**
+ * The event entity of the sensor's place, on the same device: the one that fires each warning issued, updated or cancelled.
+ * It is looked up again only when the entity registry changes, not at every state change.
+ */
 export function eventEntity(hass: HomeAssistant, sensor: string): string | undefined {
+    const registry = hass.entities;
+    if (!registry) {
+        return undefined;
+    }
+    let bySensor = eventsByRegistry.get(registry);
+    if (!bySensor) {
+        bySensor = new Map();
+        eventsByRegistry.set(registry, bySensor);
+    }
+    if (!bySensor.has(sensor)) {
+        bySensor.set(sensor, findEventEntity(hass, sensor));
+    }
+    return bySensor.get(sensor);
+}
+
+function findEventEntity(hass: HomeAssistant, sensor: string): string | undefined {
     const device = hass.entities?.[sensor]?.device_id;
     if (!device) {
         return undefined;

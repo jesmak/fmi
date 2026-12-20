@@ -23,6 +23,7 @@ from custom_components.fmi_open_data.const import (
     WARNING_TYPES,
 )
 from custom_components.fmi_open_data.session import FMIException
+from custom_components.fmi_open_data.warning_coordinator import FEED_REUSE_TIME, WarningFeed
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SEVERAL_AREAS = "https://alerts.fmi.fi/cap/test/several-areas.xml"
@@ -328,3 +329,43 @@ async def test_places_share_one_download_of_the_feed(hass: HomeAssistant, monkey
     assert api.feed_requests == 1
     assert hass.states.get("sensor.varoitukset_suomenlinna_warning_level").state == "yellow"
     assert hass.states.get("sensor.varoitukset_hanko_warning_level") is not None
+
+
+async def test_places_share_one_failed_download_of_the_feed(hass: HomeAssistant, monkeypatch, freezer):
+    freezer.move_to("2026-09-16T12:00:00+03:00")
+    api = FakeApi([SEVERAL_AREAS])
+    entry = await _setup(
+        hass,
+        monkeypatch,
+        api,
+        place("Varoitukset Suomenlinna", 60.146, 24.988),
+        place("Varoitukset Hanko", 59.823, 22.968, 2000),
+    )
+    api.feed_down = True
+
+    await _refresh(hass, entry, freezer)
+
+    assert api.feed_requests == 2
+
+
+async def test_a_failed_download_of_the_feed_is_reused_for_a_moment(hass: HomeAssistant, monkeypatch, freezer):
+    freezer.move_to("2026-09-16T12:00:00+03:00")
+    api = FakeApi([SEVERAL_AREAS])
+    api.feed_down = True
+    monkeypatch.setattr("custom_components.fmi_open_data.warning_coordinator.FMISession", lambda: api)
+    feed = WarningFeed(hass)
+
+    with pytest.raises(FMIException) as first:
+        await feed.async_alerts()
+    freezer.tick(FEED_REUSE_TIME - timedelta(seconds=1))
+    with pytest.raises(FMIException) as second:
+        await feed.async_alerts()
+    assert api.feed_requests == 1
+    assert str(second.value) == str(first.value) == "FMI answered 503 Service Unavailable"
+    # Raising the same error again would grow its traceback every time.
+    assert second.value is not first.value
+
+    api.feed_down = False
+    freezer.tick(timedelta(seconds=1))
+    assert await feed.async_alerts()
+    assert api.feed_requests == 2

@@ -28,7 +28,7 @@ const DEFAULTS: Record<string, unknown> = {
     list_rows: DEFAULT_LIST_ROWS,
 };
 
-function schema(hass: HomeAssistant, config: FmiWarningsCardConfig, text: (key: string) => string) {
+function schema(sensors: string[], config: FmiWarningsCardConfig, text: (key: string) => string) {
     // The line has no title, timeline or list. It names the latest warning that has ended while none is in force.
     const line = config.layout === "line";
     const customIcon = iconModeOf(config) === "custom";
@@ -39,7 +39,7 @@ function schema(hass: HomeAssistant, config: FmiWarningsCardConfig, text: (key: 
         ...(customIcon ? [{ name: "icon", selector: { icon: {} } }] : []),
         // Without an icon there is nothing to colour.
         ...(customIcon && !config.icon ? [] : [{ name: "icon_color", selector: { boolean: {} } }]),
-        { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
+        { name: "entity", required: true, selector: { entity: { include_entities: sensors } } },
         ...(line ? [] : [{ name: "show_timeline", selector: { boolean: {} } }]),
         { name: "show_past", selector: { boolean: {} } },
         ...(line ? [] : listRowsField(heightStyle(config, "grid") !== "")),
@@ -49,6 +49,7 @@ function schema(hass: HomeAssistant, config: FmiWarningsCardConfig, text: (key: 
 export class FmiWarningsCardEditor extends LitElement {
     @property({ attribute: false }) public hass?: HomeAssistant;
     @state() private config: FmiWarningsCardConfig = { type: "custom:fmi-warnings-card", entity: "" };
+    private sensors?: { registry: HomeAssistant["entities"]; list: string[] };
 
     public setConfig(config: FmiWarningsCardConfig): void {
         this.config = { ...config };
@@ -62,12 +63,20 @@ export class FmiWarningsCardEditor extends LitElement {
             <ha-form
                 .hass=${this.hass}
                 .data=${{ ...DEFAULTS, ...this.config, icon_mode: iconModeOf(this.config) }}
-                .schema=${schema(this.hass, this.config, (key) => this.text(key))}
+                .schema=${schema(this.sensorList(this.hass), this.config, (key) => this.text(key))}
                 .computeLabel=${(entry: SchemaEntry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry: SchemaEntry) => this.helper(entry.name)}
                 @value-changed=${this.valueChanged}
             ></ha-form>
         `;
+    }
+
+    /** The warnings sensors, looked up again only when the entity registry changes, as finding them reads every state. */
+    private sensorList(hass: HomeAssistant): string[] {
+        if (!this.sensors || this.sensors.registry !== hass.entities) {
+            this.sensors = { registry: hass.entities, list: warningsSensors(hass) };
+        }
+        return this.sensors.list;
     }
 
     private valueChanged(event: CustomEvent<{ value: FmiWarningsCardConfig }>): void {

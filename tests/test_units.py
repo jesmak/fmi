@@ -94,12 +94,9 @@ def test_a_direction_is_an_angle():
 
 
 class UnitApi(FakeApi):
-    def __init__(self, unit: str | None):
+    def __init__(self, unit: str | None, parameter: str = "pm25_pt1h_avg"):
         super().__init__(age=timedelta(minutes=5))
-        self.unit = unit
-
-    def get_unit(self, *_):
-        return self.unit
+        self.units = {parameter: unit}
 
 
 PM25 = "sensor.helsinki_kaisaniemi_pm2_5"
@@ -155,7 +152,9 @@ async def test_an_index_loses_its_unit(hass: HomeAssistant, monkeypatch):
     _old_statistics(hass, "index", aqi)
     await async_wait_recording_done(hass)
 
-    await _setup(hass, monkeypatch, UnitApi("index"), **{CONF_PARAMETER: "aqindex_pt1h_avg", CONF_LABEL: "Air quality index"})
+    await _setup(
+        hass, monkeypatch, UnitApi("index", "aqindex_pt1h_avg"), **{CONF_PARAMETER: "aqindex_pt1h_avg", CONF_LABEL: "Air quality index"}
+    )
     await async_wait_recording_done(hass)
 
     assert "unit_of_measurement" not in hass.states.get(aqi).attributes

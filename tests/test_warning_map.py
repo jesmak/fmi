@@ -193,6 +193,19 @@ async def test_the_sensor_is_a_map_feed_of_the_areas(hass: HomeAssistant, monkey
     assert len(bothnian["geometry"]["coordinates"]) == 1
 
 
+async def test_a_read_of_an_unchanged_feed_leaves_the_sensor_as_it_was(hass: HomeAssistant, monkeypatch, freezer):
+    freezer.move_to("2026-09-16T12:00:00+03:00")
+    entry = await _setup(hass, monkeypatch, FakeApi([SEVERAL_AREAS]), warning_map())
+    before = hass.states.get(SENSOR)
+
+    freezer.tick(60)
+    for coordinator in entry.runtime_data.coordinators:
+        await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get(SENSOR).last_updated == before.last_updated
+
+
 async def test_the_map_is_unavailable_while_the_feed_cannot_be_read(hass: HomeAssistant, monkeypatch, freezer):
     freezer.move_to("2026-09-16T12:00:00+03:00")
     api = FakeApi([SEVERAL_AREAS])

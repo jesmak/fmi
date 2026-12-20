@@ -1029,7 +1029,23 @@ var BAR_GAP = 1;
 function isWarningsSensor(entity) {
   return Array.isArray(entity?.attributes?.warnings) && Array.isArray(entity?.attributes?.warning_types);
 }
+var eventsByRegistry = /* @__PURE__ */ new WeakMap();
 function eventEntity(hass, sensor) {
+  const registry = hass.entities;
+  if (!registry) {
+    return void 0;
+  }
+  let bySensor = eventsByRegistry.get(registry);
+  if (!bySensor) {
+    bySensor = /* @__PURE__ */ new Map();
+    eventsByRegistry.set(registry, bySensor);
+  }
+  if (!bySensor.has(sensor)) {
+    bySensor.set(sensor, findEventEntity(hass, sensor));
+  }
+  return bySensor.get(sensor);
+}
+function findEventEntity(hass, sensor) {
   const device = hass.entities?.[sensor]?.device_id;
   if (!device) {
     return void 0;
@@ -1170,7 +1186,7 @@ var DEFAULTS = {
   show_past: true,
   list_rows: DEFAULT_LIST_ROWS
 };
-function schema(hass, config, text) {
+function schema(sensors, config, text) {
   const line = config.layout === "line";
   const customIcon = iconModeOf(config) === "custom";
   return [
@@ -1180,7 +1196,7 @@ function schema(hass, config, text) {
     ...customIcon ? [{ name: "icon", selector: { icon: {} } }] : [],
     // Without an icon there is nothing to colour.
     ...customIcon && !config.icon ? [] : [{ name: "icon_color", selector: { boolean: {} } }],
-    { name: "entity", required: true, selector: { entity: { include_entities: warningsSensors(hass) } } },
+    { name: "entity", required: true, selector: { entity: { include_entities: sensors } } },
     ...line ? [] : [{ name: "show_timeline", selector: { boolean: {} } }],
     { name: "show_past", selector: { boolean: {} } },
     ...line ? [] : listRowsField(heightStyle(config, "grid") !== "")
@@ -1202,12 +1218,19 @@ var FmiWarningsCardEditor = class extends i4 {
             <ha-form
                 .hass=${this.hass}
                 .data=${{ ...DEFAULTS, ...this.config, icon_mode: iconModeOf(this.config) }}
-                .schema=${schema(this.hass, this.config, (key) => this.text(key))}
+                .schema=${schema(this.sensorList(this.hass), this.config, (key) => this.text(key))}
                 .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
                 .computeHelper=${(entry) => this.helper(entry.name)}
                 @value-changed=${this.valueChanged}
             ></ha-form>
         `;
+  }
+  /** The warnings sensors, looked up again only when the entity registry changes, as finding them reads every state. */
+  sensorList(hass) {
+    if (!this.sensors || this.sensors.registry !== hass.entities) {
+      this.sensors = { registry: hass.entities, list: warningsSensors(hass) };
+    }
+    return this.sensors.list;
   }
   valueChanged(event) {
     const config = { ...event.detail.value };

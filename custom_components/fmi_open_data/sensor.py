@@ -378,7 +378,6 @@ class FMIWarningMapSensor(CoordinatorEntity[FMIWarningMapCoordinator], SensorEnt
         return {
             "map_feed_version": 1,
             "feed_type": "weather",
-            "updated": self.coordinator.data.updated.isoformat(),
             **self._feed_attributes,
             "geojson": {"type": "FeatureCollection", "features": self.coordinator.data.features},
         }

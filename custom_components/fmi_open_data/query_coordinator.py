@@ -1,5 +1,6 @@
 """Fetching one observation or forecast sensor, and noticing when its data goes stale."""
 
+import asyncio
 import logging
 from collections.abc import Mapping
 from datetime import datetime, timedelta
@@ -37,9 +38,13 @@ from .const import (
     STUK_AIR_SAMPLES_QUERY_ID,
     STUK_AIR_SCAN_INTERVAL,
 )
-from .session import FMIException, FMIRefused, FMISession, allowed_hours
+from .session import FMIException, FMIRefused, FMISession, allowed_hours, description_kind
 
 _LOGGER = logging.getLogger(__name__)
+
+# A newest value older than the poll window, such as sea ice observed by hand once a day, is looked for again this
+# seldom rather than with a second, wider query at every poll.
+WIDENED_KEEP = timedelta(hours=1)
 
 
 def measurement_name(descriptions: Mapping[str, tuple[str | None, str | None]], lang: str, query_id: str, parameter: str) -> str:
@@ -111,6 +116,29 @@ def query_params(
     return params
 
 
+async def async_parameter_descriptions(hass: HomeAssistant, lang: str, query_id: str) -> Mapping[str, tuple[str | None, str | None]]:
+    """FMI's labels and units of the query's parameters. Raises FMIException.
+
+    Every measurement asks at setup, at once, and the descriptions don't change, so one download serves them all for
+    as long as Home Assistant runs.
+    """
+    cache = hass.data.setdefault(DOMAIN, {}).setdefault("descriptions", {})
+    key = (lang, description_kind(query_id))
+    if key not in cache:
+        cache[key] = hass.async_add_executor_job(FMISession().get_parameter_descriptions, lang, query_id)
+    download = cache[key]
+    try:
+        # Shielded, as the download is shared: a caller that is cancelled leaves it running for the others.
+        return await asyncio.shield(download)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        # A failed download is made again by the next caller.
+        if cache.get(key) is download:
+            del cache[key]
+        raise
+
+
 def stale_after_hours(query_id: str, configured_hours: int) -> int:
     """The age in hours at which a sensor's data counts as stale.
 
@@ -154,6 +182,8 @@ class FMIQueryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # The longest window FMI allows the query, from start to end, once it has refused a longer one. Learned rather
         # than listed, as each query has a limit of its own and FMI documents none of them.
         self._max_window: timedelta | None = None
+        # The last wider query, and when it was made, while the poll window holds nothing.
+        self._widened: tuple[datetime, dict[str, Any]] | None = None
 
     @property
     def stale_after_hours(self) -> int:
@@ -186,9 +216,8 @@ class FMIQueryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data.get(CONF_NEGATIVE_AS_ZERO, False),
             )
             if not self._unit_known:
-                self._unit = await self.hass.async_add_executor_job(
-                    FMISession().get_unit, data[CONF_LANG], str(data[CONF_QUERY_ID]), data[CONF_PARAMETER]
-                )
+                descriptions = await async_parameter_descriptions(self.hass, data[CONF_LANG], str(data[CONF_QUERY_ID]))
+                self._unit = descriptions.get(data[CONF_PARAMETER].lower(), (None, None))[1]
                 self._unit_known = True
         except FMIException as exception:
             raise UpdateFailed(f"Could not read {data[CONF_LABEL]} from FMI: {exception}") from exception
@@ -230,6 +259,7 @@ class FMIQueryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         newest = max((item["time"] for item in result["data"]), default=None)
 
         if newest is not None:
+            self._widened = None
             return now - newest >= grace
 
         if self._reported:
@@ -247,21 +277,25 @@ class FMIQueryCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if window_start is None or window_start <= now - grace:
             return True
 
-        # Data older than FMI lets the query reach can't be dated, so silence over all of that counts as stale too.
-        try:
+        if self._widened is not None and now - self._widened[0] < WIDENED_KEEP:
+            widened = self._widened[1]
+        else:
+            # Data older than FMI lets the query reach can't be dated, so silence over all of that counts as stale too.
             try:
-                widened = await self._async_read_since(now, now - self._reach(grace, is_forecast), is_forecast)
-            except FMIRefused as exception:
-                hours = allowed_hours(exception)
-                if hours is None or self._max_window is not None:
-                    raise
-                # A minute short, as FMI measures the window by its own clock and refuses a minute over.
-                self._max_window = timedelta(hours=hours, minutes=-1)
-                widened = await self._async_read_since(now, now - self._reach(grace, is_forecast), is_forecast)
-        except FMIException as exception:
-            # Better to say nothing than to report an outage the network invented.
-            _LOGGER.debug(f"Could not date the last data for {data[CONF_LABEL]}: {exception}")
-            return False
+                try:
+                    widened = await self._async_read_since(now, now - self._reach(grace, is_forecast), is_forecast)
+                except FMIRefused as exception:
+                    hours = allowed_hours(exception)
+                    if hours is None or self._max_window is not None:
+                        raise
+                    # A minute short, as FMI measures the window by its own clock and refuses a minute over.
+                    self._max_window = timedelta(hours=hours, minutes=-1)
+                    widened = await self._async_read_since(now, now - self._reach(grace, is_forecast), is_forecast)
+            except FMIException as exception:
+                # Better to say nothing than to report an outage the network invented.
+                _LOGGER.debug(f"Could not date the last data for {data[CONF_LABEL]}: {exception}")
+                return False
+            self._widened = (now, widened)
 
         newest = max((item["time"] for item in widened["data"]), default=None)
         if newest is not None:
