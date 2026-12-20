@@ -464,8 +464,8 @@ A warning further ahead than the timeline reaches is in the rows only.
 It can be left out with `show_timeline: false`:
 
 <p>
-<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-no-timeline-light.png#gh-light-mode-only" width="510" alt="The same three weather warnings as rows only, without the timeline or a title">
-<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-no-timeline-dark.png#gh-dark-mode-only" width="510" alt="The same three weather warnings as rows only, without the timeline or a title">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-no-timeline-light.png#gh-light-mode-only" width="510" alt="The same three weather warnings as rows under the title, without the timeline">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-no-timeline-dark.png#gh-dark-mode-only" width="510" alt="The same three weather warnings as rows under the title, without the timeline">
 </p>
 
 ### No warnings
@@ -510,8 +510,8 @@ bars with an icon, more are thin bars without one. The title keeps to one line, 
 timeline and a warning's first line need, with the rest of a warning that takes more lines scrolling:
 
 <p>
-<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-held-light.png#gh-light-mode-only" width="510" alt="The three weather warnings on a card held to a lower height, the timeline in place above them and the last row fading out at the bottom, where the warnings scroll">
-<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-held-dark.png#gh-dark-mode-only" width="510" alt="The three weather warnings on a card held to a lower height, the timeline in place above them and the last row fading out at the bottom, where the warnings scroll">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-held-light.png#gh-light-mode-only" width="510" alt="The three weather warnings on a card held to a lower height, the timeline in place above them, the first row whole and the second fading out at the bottom, where the warnings scroll">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-held-dark.png#gh-dark-mode-only" width="510" alt="The three weather warnings on a card held to a lower height, the timeline in place above them, the first row whole and the second fading out at the bottom, where the warnings scroll">
 </p>
 
 ### Colours
