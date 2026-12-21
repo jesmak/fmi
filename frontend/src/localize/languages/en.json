@@ -17,6 +17,7 @@
         "not_warnings": "The selected sensor is not a warnings sensor",
         "unavailable": "The warnings are not available right now",
         "no_warnings": "No warnings",
+        "no_current_warnings": "No active or upcoming warnings",
         "now": "now",
         "period": "{start} – {end}",
         "from": "from {start}",

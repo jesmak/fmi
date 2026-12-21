@@ -1,4 +1,4 @@
-/*! fmi-warnings-card 4.4.0 | MIT License */
+/*! fmi-warnings-card 4.4.1 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key, kind) => {
@@ -704,7 +704,7 @@ var c4 = e5(class extends i5 {
 });
 
 // src/const.ts
-var CARD_VERSION = "4.4.0";
+var CARD_VERSION = "4.4.1";
 var TICK_MS = 6e4;
 var TIMELINE_DAYS = 3;
 var PAST_COUNT = 3;
@@ -838,6 +838,7 @@ var en_default = {
     not_warnings: "The selected sensor is not a warnings sensor",
     unavailable: "The warnings are not available right now",
     no_warnings: "No warnings",
+    no_current_warnings: "No active or upcoming warnings",
     now: "now",
     period: "{start} \u2013 {end}",
     from: "from {start}",
@@ -916,6 +917,7 @@ var fi_default = {
     not_warnings: "Valittu anturi ei ole varoitusanturi",
     unavailable: "Varoitukset eiv\xE4t ole juuri nyt saatavilla",
     no_warnings: "Ei varoituksia",
+    no_current_warnings: "Ei aktiivisia tai tulevia varoituksia",
     now: "nyt",
     period: "{start} \u2013 {end}",
     from: "{start} alkaen",
@@ -2345,7 +2347,7 @@ var FmiWarningsCard = class extends i4 {
                   </div>
               </div>` : A;
     if (!shown.length) {
-      return b2`<div class="empty">${nothingToShow(QUIET_ICON, this.text("common.no_warnings"))}</div>
+      return b2`<div class="empty">${nothingToShow(QUIET_ICON, this.text("common.no_current_warnings"))}</div>
                 ${past.length ? b2`<div class="body look-scroll" ?inert=${covered}>${ended}</div>` : A}`;
     }
     const timeline2 = this.config?.show_timeline === false ? A : this.timeline(shown, now, keys, held);
@@ -2737,10 +2739,20 @@ var FmiWarningsCard = class extends i4 {
                     min-height: 32px;
                 }
 
+                /* In a narrow card the text wraps. */
+                .empty > .look-message {
+                    flex: 0 1 auto;
+                }
+
                 /* The icon's circle is drawn 2px inside its box, so the box moves left to line the circle up with the title. */
                 .empty ha-icon {
                     margin-inline-start: -2px;
                     color: var(--success-color, #43a047);
+                }
+
+                /* Under a header with an icon, it is centred on the header's icon, and the text starts where the title does. */
+                .look-header:has(.look-disc) ~ .empty ha-icon {
+                    margin-inline: 6px;
                 }
 
                 /*

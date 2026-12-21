@@ -394,7 +394,7 @@ describe("fmi-warnings-card", () => {
 
     it("says so when there are no warnings, with no timeline", async () => {
         const root = (await card(hass("none"))).shadowRoot!;
-        expect(text(root.querySelector(".empty"))).toBe("Ei varoituksia");
+        expect(text(root.querySelector(".empty"))).toBe("Ei aktiivisia tai tulevia varoituksia");
         expect(root.querySelector(".timeline")).toBeNull();
     });
 

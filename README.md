@@ -473,8 +473,8 @@ It can be left out with `show_timeline: false`:
 Most days there are none, and the card says so:
 
 <p>
-<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-no-warnings-light.png#gh-light-mode-only" width="510" alt="The card with a green check mark and the text No warnings">
-<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-no-warnings-dark.png#gh-dark-mode-only" width="510" alt="The card with a green check mark and the text No warnings">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-no-warnings-light.png#gh-light-mode-only" width="510" alt="The card with a green check mark and the text No active or upcoming warnings">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/warnings-no-warnings-dark.png#gh-dark-mode-only" width="510" alt="The card with a green check mark and the text No active or upcoming warnings">
 </p>
 
 To hide the card instead, use the card's visibility settings in Home Assistant (see

@@ -546,7 +546,7 @@ export class FmiWarningsCard extends LitElement {
               </div>`
             : nothing;
         if (!shown.length) {
-            return html`<div class="empty">${nothingToShow(QUIET_ICON, this.text("common.no_warnings"))}</div>
+            return html`<div class="empty">${nothingToShow(QUIET_ICON, this.text("common.no_current_warnings"))}</div>
                 ${past.length ? html`<div class="body look-scroll" ?inert=${covered}>${ended}</div>` : nothing}`;
         }
         const timeline = this.config?.show_timeline === false ? nothing : this.timeline(shown, now, keys, held);
@@ -1019,10 +1019,20 @@ export class FmiWarningsCard extends LitElement {
                     min-height: 32px;
                 }
 
+                /* In a narrow card the text wraps. */
+                .empty > .look-message {
+                    flex: 0 1 auto;
+                }
+
                 /* The icon's circle is drawn 2px inside its box, so the box moves left to line the circle up with the title. */
                 .empty ha-icon {
                     margin-inline-start: -2px;
                     color: var(--success-color, #43a047);
+                }
+
+                /* Under a header with an icon, it is centred on the header's icon, and the text starts where the title does. */
+                .look-header:has(.look-disc) ~ .empty ha-icon {
+                    margin-inline: 6px;
                 }
 
                 /*

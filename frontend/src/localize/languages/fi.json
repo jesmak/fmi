@@ -17,6 +17,7 @@
         "not_warnings": "Valittu anturi ei ole varoitusanturi",
         "unavailable": "Varoitukset eivät ole juuri nyt saatavilla",
         "no_warnings": "Ei varoituksia",
+        "no_current_warnings": "Ei aktiivisia tai tulevia varoituksia",
         "now": "nyt",
         "period": "{start} – {end}",
         "from": "{start} alkaen",
