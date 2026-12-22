@@ -529,30 +529,26 @@ The levels use Home Assistant's amber, orange and red. A theme can change them:
 ### The sea level, measured and forecast
 
 The water level at a mareograph with FMI's forecast for the same place, in
-[apexcharts-card](https://github.com/RomRider/apexcharts-card). Add the mareograph's water level and the sea level
+[Sensor chart card](https://github.com/jesmak/sensor-chart-card). Add the mareograph's water level and the sea level
 forecast from the nearest forecast point as measurements, and give them their units (FMI gives none):
 millimetres for the observation and centimetres for the forecast.
 
 ```yaml
-type: custom:apexcharts-card
-graph_span: 4d
-span:
-  offset: +2d
-now:
-  show: true
-header:
-  show: true
-  title: Sea level
-series:
+type: custom:sensor-chart-card
+title: Sea level
+hours_to_show: 48
+unit: cm
+entities:
   - entity: sensor.hanko_pikku_kolalahti_wlevn2k_pt1s_instant
     name: Measured
-    transform: return x / 10
-    unit: cm
-    extend_to: now
+    factor: 0.1
+    color: blue
   - entity: sensor.hanko_sealeveln2000
     name: Forecast
-    data_generator: |
-      return entity.attributes.forecast.map((entry) => [new Date(entry.time).getTime(), entry.value]);
+    attribute: forecast
+    hours_ahead: 36
+    color: blue
+    dashed: true
 ```
 
 ### The warnings on a dashboard
