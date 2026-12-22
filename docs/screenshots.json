@@ -1,10 +1,10 @@
 {
     "resources": [
-        "https://github.com/RomRider/apexcharts-card/releases/download/v2.2.3/apexcharts-card.js",
         "https://github.com/benjamin-dcs/gauge-card-pro/releases/download/v2.5.0/gauge-card-pro.js",
         "../../hass-cards/compact-rain-gauge-card/dist/compact-rain-gauge-card.js",
         "../../hass-cards/compact-uv-index-card/dist/compact-uv-index-card.js",
         "../../hass-cards/map-feed-card/dist/map-feed-card.js",
+        "../../hass-cards/sensor-chart-card/dist/sensor-chart-card.js",
         "custom_components/fmi_open_data/www/fmi-warnings-card.js"
     ],
     "clock": "2026-09-24T14:00:00+03:00",
@@ -58348,267 +58348,121 @@
                                 ]
                             },
                             {
-                                "type": "custom:apexcharts-card",
-                                "cache": false,
-                                "experimental": {
-                                    "color_threshold": true
-                                },
-                                "graph_span": "30d",
-                                "header": {
-                                    "show": true,
-                                    "show_states": true,
-                                    "colorize_states": true,
-                                    "title": "PM2.5"
-                                },
-                                "all_series_config": {
-                                    "curve": "straight"
-                                },
-                                "apex_config": {
-                                    "chart": {
-                                        "height": "150px"
-                                    },
-                                    "legend": {
-                                        "show": false
-                                    },
-                                    "annotations": {
-                                        "yaxis": [
-                                            {
-                                                "y": 11,
-                                                "borderColor": "#ffdd3a",
-                                                "strokeDashArray": 4,
-                                                "label": {
-                                                    "text": "Satisfactory 11 µg/m³",
-                                                    "position": "left",
-                                                    "textAnchor": "start",
-                                                    "offsetX": 4,
-                                                    "style": {
-                                                        "color": "black",
-                                                        "background": "#ffdd3a"
-                                                    }
-                                                }
-                                            },
-                                            {
-                                                "y": 26,
-                                                "borderColor": "#ffa600",
-                                                "strokeDashArray": 4,
-                                                "label": {
-                                                    "text": "Fair 26 µg/m³",
-                                                    "position": "left",
-                                                    "textAnchor": "start",
-                                                    "offsetX": 4,
-                                                    "style": {
-                                                        "color": "white",
-                                                        "background": "#ffa600"
-                                                    }
-                                                }
-                                            }
-                                        ]
-                                    }
-                                },
-                                "series": [
+                                "type": "custom:sensor-chart-card",
+                                "title": "PM2.5",
+                                "icon": "mdi:blur",
+                                "hours_to_show": 720,
+                                "entities": [
                                     {
                                         "entity": "sensor.tampere_pm2_5",
-                                        "name": "PM2.5",
-                                        "stroke_width": 1.5,
-                                        "float_precision": 1,
-                                        "unit": "µg/m³",
-                                        "statistics": {
-                                            "type": "mean",
-                                            "period": "day",
-                                            "align": "middle"
-                                        },
-                                        "show": {
-                                            "header_color_threshold": true
-                                        },
-                                        "color_threshold": [
-                                            {
-                                                "value": 0,
-                                                "color": "#43a047"
-                                            },
-                                            {
-                                                "value": 11,
-                                                "color": "#43a047"
-                                            },
-                                            {
-                                                "value": 11,
-                                                "color": "#ffdd3a"
-                                            },
-                                            {
-                                                "value": 26,
-                                                "color": "#ffdd3a"
-                                            },
-                                            {
-                                                "value": 26,
-                                                "color": "#ffa600"
-                                            }
-                                        ]
+                                        "name": "Highest hour",
+                                        "statistic": "max"
+                                    },
+                                    {
+                                        "entity": "sensor.tampere_pm2_5",
+                                        "name": "Mean",
+                                        "faint": true
                                     }
                                 ],
-                                "yaxis": [
+                                "color_by_limits": true,
+                                "base_name": "Good",
+                                "limits": [
                                     {
-                                        "min": 0,
-                                        "max": 30,
-                                        "apex_config": {
-                                            "tickAmount": 3
-                                        }
+                                        "value": 11,
+                                        "name": "Satisfactory"
+                                    },
+                                    {
+                                        "value": 26,
+                                        "name": "Fair"
+                                    },
+                                    {
+                                        "value": 51,
+                                        "name": "Poor"
+                                    },
+                                    {
+                                        "value": 75,
+                                        "name": "Very poor"
                                     }
-                                ]
+                                ],
+                                "soft_min": 0,
+                                "decimals": 1,
+                                "soft_max": 30
                             },
                             {
-                                "type": "custom:apexcharts-card",
-                                "cache": false,
-                                "experimental": {
-                                    "color_threshold": true
-                                },
-                                "graph_span": "30d",
-                                "header": {
-                                    "show": true,
-                                    "show_states": true,
-                                    "colorize_states": true,
-                                    "title": "PM10"
-                                },
-                                "all_series_config": {
-                                    "curve": "straight"
-                                },
-                                "apex_config": {
-                                    "chart": {
-                                        "height": "150px"
-                                    },
-                                    "legend": {
-                                        "show": false
-                                    },
-                                    "annotations": {
-                                        "yaxis": [
-                                            {
-                                                "y": 21,
-                                                "borderColor": "#ffdd3a",
-                                                "strokeDashArray": 4,
-                                                "label": {
-                                                    "text": "Satisfactory 21 µg/m³",
-                                                    "position": "left",
-                                                    "textAnchor": "start",
-                                                    "offsetX": 4,
-                                                    "style": {
-                                                        "color": "black",
-                                                        "background": "#ffdd3a"
-                                                    }
-                                                }
-                                            },
-                                            {
-                                                "y": 51,
-                                                "borderColor": "#ffa600",
-                                                "strokeDashArray": 4,
-                                                "label": {
-                                                    "text": "Fair 51 µg/m³",
-                                                    "position": "left",
-                                                    "textAnchor": "start",
-                                                    "offsetX": 4,
-                                                    "style": {
-                                                        "color": "white",
-                                                        "background": "#ffa600"
-                                                    }
-                                                }
-                                            }
-                                        ]
-                                    }
-                                },
-                                "series": [
+                                "type": "custom:sensor-chart-card",
+                                "title": "PM10",
+                                "icon": "mdi:blur",
+                                "hours_to_show": 720,
+                                "entities": [
                                     {
                                         "entity": "sensor.tampere_pm10",
-                                        "name": "PM10",
-                                        "stroke_width": 1.5,
-                                        "float_precision": 1,
-                                        "unit": "µg/m³",
-                                        "statistics": {
-                                            "type": "mean",
-                                            "period": "day",
-                                            "align": "middle"
-                                        },
-                                        "show": {
-                                            "header_color_threshold": true
-                                        },
-                                        "color_threshold": [
-                                            {
-                                                "value": 0,
-                                                "color": "#43a047"
-                                            },
-                                            {
-                                                "value": 21,
-                                                "color": "#43a047"
-                                            },
-                                            {
-                                                "value": 21,
-                                                "color": "#ffdd3a"
-                                            },
-                                            {
-                                                "value": 51,
-                                                "color": "#ffdd3a"
-                                            },
-                                            {
-                                                "value": 51,
-                                                "color": "#ffa600"
-                                            }
-                                        ]
+                                        "name": "Highest hour",
+                                        "statistic": "max"
+                                    },
+                                    {
+                                        "entity": "sensor.tampere_pm10",
+                                        "name": "Mean",
+                                        "faint": true
                                     }
                                 ],
-                                "yaxis": [
+                                "color_by_limits": true,
+                                "base_name": "Good",
+                                "limits": [
                                     {
-                                        "min": 0,
-                                        "max": 60,
-                                        "apex_config": {
-                                            "tickAmount": 3
-                                        }
+                                        "value": 21,
+                                        "name": "Satisfactory"
+                                    },
+                                    {
+                                        "value": 51,
+                                        "name": "Fair"
+                                    },
+                                    {
+                                        "value": 101,
+                                        "name": "Poor"
+                                    },
+                                    {
+                                        "value": 200,
+                                        "name": "Very poor"
                                     }
-                                ]
+                                ],
+                                "soft_min": 0,
+                                "decimals": 1,
+                                "soft_max": 60
                             },
                             {
-                                "type": "custom:apexcharts-card",
-                                "cache": false,
-                                "graph_span": "30d",
-                                "header": {
-                                    "show": true,
-                                    "show_states": true,
-                                    "colorize_states": true,
-                                    "title": "Dose rate"
-                                },
-                                "all_series_config": {
-                                    "curve": "smooth",
-                                    "stroke_width": 1.5,
-                                    "statistics": {
-                                        "type": "mean",
-                                        "period": "day",
-                                        "align": "middle"
-                                    }
-                                },
-                                "apex_config": {
-                                    "chart": {
-                                        "height": "150px"
-                                    },
-                                    "legend": {
-                                        "show": false
-                                    }
-                                },
-                                "series": [
+                                "type": "custom:sensor-chart-card",
+                                "title": "Dose rate",
+                                "icon": "mdi:radioactive",
+                                "hours_to_show": 720,
+                                "entities": [
                                     {
                                         "entity": "sensor.tampere_dose_rate",
-                                        "name": "Dose rate",
-                                        "float_precision": 3,
-                                        "color": "#43a047"
+                                        "name": "Highest",
+                                        "statistic": "max"
+                                    },
+                                    {
+                                        "entity": "sensor.tampere_dose_rate",
+                                        "name": "Mean",
+                                        "faint": true
                                     }
                                 ],
-                                "yaxis": [
+                                "color_by_limits": true,
+                                "base_name": "Normal",
+                                "limits": [
                                     {
-                                        "min": 0.09,
-                                        "max": 0.13,
-                                        "apex_config": {
-                                            "tickAmount": 4,
-                                            "forceNiceScale": true,
-                                            "labels": {
-                                                "formatter": "EVAL:function(value) { return value.toFixed(2) + ' µSv/h'; }"
-                                            }
-                                        }
+                                        "value": 0.4,
+                                        "name": "Elevated",
+                                        "color": "orange"
+                                    },
+                                    {
+                                        "value": 1,
+                                        "name": "Significant anomaly",
+                                        "color": "red"
                                     }
-                                ]
+                                ],
+                                "soft_min": 0,
+                                "decimals": 2,
+                                "soft_max": 0.5
                             }
                         ]
                     },
@@ -58621,186 +58475,83 @@
                                 "icon": "mdi:waves"
                             },
                             {
-                                "type": "custom:apexcharts-card",
-                                "cache": false,
-                                "graph_span": "4d",
-                                "span": {
-                                    "offset": "+2d"
-                                },
-                                "now": {
-                                    "show": true
-                                },
-                                "header": {
-                                    "show": true,
-                                    "title": "Sea level, Hanko",
-                                    "show_states": true,
-                                    "colorize_states": true
-                                },
-                                "all_series_config": {
-                                    "curve": "smooth",
-                                    "stroke_width": 1.5
-                                },
-                                "apex_config": {
-                                    "chart": {
-                                        "height": "150px"
-                                    },
-                                    "legend": {
-                                        "show": false
-                                    }
-                                },
-                                "series": [
+                                "type": "custom:sensor-chart-card",
+                                "title": "Sea level, Hanko",
+                                "icon": "mdi:waves",
+                                "hours_to_show": 48,
+                                "entities": [
                                     {
                                         "entity": "sensor.hanko_water_level",
                                         "name": "Measured",
-                                        "transform": "return x / 10",
-                                        "unit": "cm",
-                                        "float_precision": 0,
-                                        "extend_to": false,
-                                        "statistics": {
-                                            "type": "mean",
-                                            "period": "hour",
-                                            "align": "middle"
-                                        }
+                                        "factor": 0.1,
+                                        "color": "blue"
                                     },
                                     {
                                         "entity": "sensor.hanko_sea_level_forecast",
                                         "name": "Forecast",
-                                        "stroke_dash": 3,
-                                        "data_generator": "return entity.attributes.forecast.map((entry) => [new Date(entry.time).getTime(), entry.value]);",
-                                        "show": {
-                                            "in_header": false
-                                        }
+                                        "attribute": "forecast",
+                                        "hours_back": 5,
+                                        "hours_ahead": 48,
+                                        "color": "blue",
+                                        "dashed": true
                                     }
                                 ],
-                                "yaxis": [
-                                    {
-                                        "min": -10,
-                                        "max": 50,
-                                        "apex_config": {
-                                            "tickAmount": 3,
-                                            "labels": {
-                                                "formatter": "EVAL:function(value) { return value.toFixed(0) + ' cm'; }"
-                                            }
-                                        }
-                                    }
-                                ]
+                                "period": "hour",
+                                "unit": "cm",
+                                "decimals": 0
                             },
                             {
-                                "type": "custom:apexcharts-card",
-                                "cache": false,
-                                "graph_span": "90d",
-                                "header": {
-                                    "show": true,
-                                    "show_states": true,
-                                    "colorize_states": true,
-                                    "title": "Water temperature"
-                                },
-                                "all_series_config": {
-                                    "curve": "smooth",
-                                    "stroke_width": 1.5,
-                                    "statistics": {
-                                        "type": "max",
-                                        "period": "day",
-                                        "align": "middle"
-                                    }
-                                },
-                                "apex_config": {
-                                    "chart": {
-                                        "height": "150px"
-                                    },
-                                    "legend": {
-                                        "show": false
-                                    },
-                                    "xaxis": {
-                                        "labels": {
-                                            "format": "d MMM"
-                                        }
-                                    }
-                                },
-                                "series": [
+                                "type": "custom:sensor-chart-card",
+                                "title": "Water temperature",
+                                "icon": "mdi:thermometer-water",
+                                "hours_to_show": 2160,
+                                "entities": [
                                     {
                                         "entity": "sensor.northern_baltic_water_temperature",
                                         "name": "Northern Baltic",
-                                        "color": "orange"
+                                        "statistic": "max"
                                     },
                                     {
                                         "entity": "sensor.hanko_water_temperature",
-                                        "name": "Hanko"
+                                        "name": "Hanko",
+                                        "statistic": "max"
                                     },
                                     {
                                         "entity": "sensor.gulf_of_finland_water_temperature",
-                                        "name": "Gulf of Finland"
+                                        "name": "Gulf of Finland",
+                                        "statistic": "max"
                                     },
                                     {
                                         "entity": "sensor.helsinki_water_temperature",
-                                        "name": "Helsinki"
+                                        "name": "Helsinki",
+                                        "statistic": "max"
                                     }
                                 ],
-                                "yaxis": [
-                                    {
-                                        "apex_config": {
-                                            "tickAmount": 4,
-                                            "forceNiceScale": true,
-                                            "labels": {
-                                                "formatter": "EVAL:function(value) { return value.toFixed(0) + ' °C'; }"
-                                            }
-                                        }
-                                    }
-                                ]
+                                "layout": "values",
+                                "decimals": 1,
+                                "chart_rows": 3
                             },
                             {
-                                "type": "custom:apexcharts-card",
-                                "cache": false,
-                                "graph_span": "7d",
-                                "header": {
-                                    "show": true,
-                                    "show_states": true,
-                                    "colorize_states": true,
-                                    "title": "Wave height"
-                                },
-                                "all_series_config": {
-                                    "curve": "smooth",
-                                    "stroke_width": 1.5,
-                                    "statistics": {
-                                        "type": "mean",
-                                        "period": "hour",
-                                        "align": "middle"
-                                    }
-                                },
-                                "apex_config": {
-                                    "chart": {
-                                        "height": "150px"
-                                    },
-                                    "legend": {
-                                        "show": false
-                                    }
-                                },
-                                "series": [
+                                "type": "custom:sensor-chart-card",
+                                "title": "Wave height",
+                                "icon": "mdi:waves",
+                                "hours_to_show": 168,
+                                "entities": [
                                     {
                                         "entity": "sensor.northern_baltic_wave_height",
                                         "name": "Northern Baltic",
-                                        "color": "orange",
-                                        "float_precision": 1
+                                        "color": "blue"
                                     },
                                     {
                                         "entity": "sensor.gulf_of_finland_wave_height",
                                         "name": "Gulf of Finland",
-                                        "float_precision": 1
+                                        "color": "orange"
                                     }
                                 ],
-                                "yaxis": [
-                                    {
-                                        "min": 0,
-                                        "max": 3,
-                                        "apex_config": {
-                                            "tickAmount": 4,
-                                            "forceNiceScale": true,
-                                            "labels": {
-                                                "formatter": "EVAL:function(value) { return value.toFixed(1) + ' m'; }"
-                                            }
-                                        }
-                                    }
-                                ]
+                                "layout": "values",
+                                "decimals": 1,
+                                "soft_min": 0,
+                                "chart_rows": 3
                             },
                             {
                                 "type": "heading",
@@ -58876,15 +58627,6 @@
             "card": {
                 "type": "custom:fmi-warnings-card",
                 "entity": "sensor.lahti_warning_level"
-            }
-        },
-        {
-            "name": "warnings-line",
-            "width": 400,
-            "card": {
-                "type": "custom:fmi-warnings-card",
-                "entity": "sensor.lahti_warning_level",
-                "layout": "line"
             }
         },
         {

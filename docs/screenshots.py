@@ -519,94 +519,41 @@ def warning_map() -> dict:
 
 WARNING_MAP = "sensor.warning_map_warning_areas"
 
-AIR_LINES = {
-    "pm25": [(11, "Satisfactory", "#ffdd3a"), (26, "Fair", "#ffa600")],
-    "pm10": [(21, "Satisfactory", "#ffdd3a"), (51, "Fair", "#ffa600")],
+AIR_LIMITS = {
+    "pm25": [(11, "Satisfactory"), (26, "Fair"), (51, "Poor"), (75, "Very poor")],
+    "pm10": [(21, "Satisfactory"), (51, "Fair"), (101, "Poor"), (200, "Very poor")],
 }
 
 
-def air_chart(title: str, entity: str, lines, unit: str, top: str) -> dict:
-    """A month of daily means, coloured by the air quality class, with the class limits as lines."""
-    threshold = [{"value": 0, "color": "#43a047"}]
-    previous = "#43a047"
-    for value, _, colour in lines:
-        threshold += [{"value": value, "color": previous}, {"value": value, "color": colour}]
-        previous = colour
+def chart(title: str, icon: str, hours_to_show: int, entities: list[dict], **options) -> dict:
     return {
-        "type": "custom:apexcharts-card",
-        "cache": False,
-        "experimental": {"color_threshold": True},
-        "graph_span": "30d",
-        "header": {"show": True, "show_states": True, "colorize_states": True, "title": title},
-        "all_series_config": {"curve": "straight"},
-        "apex_config": {
-            "chart": {"height": "150px"},
-            "legend": {"show": False},
-            "annotations": {
-                "yaxis": [
-                    {
-                        "y": value,
-                        "borderColor": colour,
-                        "strokeDashArray": 4,
-                        "label": {
-                            "text": f"{name} {value} {unit}",
-                            "position": "left",
-                            "textAnchor": "start",
-                            "offsetX": 4,
-                            "style": {"color": "black" if colour == "#ffdd3a" else "white", "background": colour},
-                        },
-                    }
-                    for value, name, colour in lines
-                ]
-            },
-        },
-        "series": [
-            {
-                "entity": entity,
-                "name": title,
-                "stroke_width": 1.5,
-                "float_precision": 1,
-                "unit": unit,
-                "statistics": {"type": "mean", "period": "day", "align": "middle"},
-                "show": {"header_color_threshold": True},
-                "color_threshold": threshold,
-            }
-        ],
-        "yaxis": [{"min": 0, "max": top, "apex_config": {"tickAmount": 3}}],
+        "type": "custom:sensor-chart-card",
+        "title": title,
+        "icon": icon,
+        "hours_to_show": hours_to_show,
+        "entities": entities,
+        **options,
     }
 
 
-def line_chart(
-    title: str,
-    span: str,
-    series: list[dict],
-    unit_format: str,
-    period: str = "hour",
-    kind: str = "mean",
-    yaxis=None,
-    xaxis_format=None,
-    **extra,
-) -> dict:
-    return {
-        "type": "custom:apexcharts-card",
-        "cache": False,
-        "graph_span": span,
-        "header": {"show": True, "show_states": True, "colorize_states": True, "title": title},
-        "all_series_config": {"curve": "smooth", "stroke_width": 1.5, "statistics": {"type": kind, "period": period, "align": "middle"}},
-        "apex_config": {
-            "chart": {"height": "150px"},
-            "legend": {"show": False},
-            **({"xaxis": {"labels": {"format": xaxis_format}}} if xaxis_format else {}),
-        },
-        "series": series,
-        "yaxis": [{**(yaxis or {}), "apex_config": {"tickAmount": 4, "forceNiceScale": True, "labels": {"formatter": unit_format}}}],
-        **extra,
-    }
+def daily_chart(title: str, icon: str, entity: str, highest: str, limits: list[dict], base_name: str, **options) -> dict:
+    """A month of each day's highest value, coloured by the limits, with the day's mean as a faint line."""
+    return chart(
+        title,
+        icon,
+        720,
+        [{"entity": entity, "name": highest, "statistic": "max"}, {"entity": entity, "name": "Mean", "faint": True}],
+        color_by_limits=True,
+        base_name=base_name,
+        limits=limits,
+        soft_min=0,
+        **options,
+    )
 
 
-def fmt(unit: str, digits: int) -> str:
-    """An axis label formatter for apexcharts-card."""
-    return f"EVAL:function(value) {{ return value.toFixed({digits}) + ' {unit}'; }}"
+def air_chart(title: str, entity: str, limits: list[tuple[int, str]], soft_max: int) -> dict:
+    named = [{"value": value, "name": name} for value, name in limits]
+    return daily_chart(title, "mdi:blur", entity, "Highest hour", named, "Good", decimals=1, soft_max=soft_max)
 
 
 def main():
@@ -761,15 +708,17 @@ def main():
             "cards": [
                 {"type": "heading", "heading": "Air", "icon": "mdi:weather-windy"},
                 gauge,
-                air_chart("PM2.5", "sensor.tampere_pm2_5", AIR_LINES["pm25"], "µg/m³", 30),
-                air_chart("PM10", "sensor.tampere_pm10", AIR_LINES["pm10"], "µg/m³", 60),
-                line_chart(
+                air_chart("PM2.5", "sensor.tampere_pm2_5", AIR_LIMITS["pm25"], 30),
+                air_chart("PM10", "sensor.tampere_pm10", AIR_LIMITS["pm10"], 60),
+                daily_chart(
                     "Dose rate",
-                    "30d",
-                    [{"entity": "sensor.tampere_dose_rate", "name": "Dose rate", "float_precision": 3, "color": "#43a047"}],
-                    fmt("µSv/h", 2),
-                    period="day",
-                    yaxis={"min": 0.09, "max": 0.13},
+                    "mdi:radioactive",
+                    "sensor.tampere_dose_rate",
+                    "Highest",
+                    [{"value": 0.4, "name": "Elevated", "color": "orange"}, {"value": 1, "name": "Significant anomaly", "color": "red"}],
+                    "Normal",
+                    decimals=2,
+                    soft_max=0.5,
                 ),
             ],
         },
@@ -777,65 +726,53 @@ def main():
             "type": "grid",
             "cards": [
                 {"type": "heading", "heading": "Sea", "icon": "mdi:waves"},
-                {
-                    "type": "custom:apexcharts-card",
-                    "cache": False,
-                    "graph_span": "4d",
-                    "span": {"offset": "+2d"},
-                    "now": {"show": True},
-                    "header": {"show": True, "title": "Sea level, Hanko", "show_states": True, "colorize_states": True},
-                    "all_series_config": {"curve": "smooth", "stroke_width": 1.5},
-                    "apex_config": {"chart": {"height": "150px"}, "legend": {"show": False}},
-                    "series": [
-                        {
-                            "entity": "sensor.hanko_water_level",
-                            "name": "Measured",
-                            "transform": "return x / 10",
-                            "unit": "cm",
-                            "float_precision": 0,
-                            "extend_to": False,
-                            "statistics": {"type": "mean", "period": "hour", "align": "middle"},
-                        },
+                # The plan's statistics are hourly, and two days would be drawn from the 5-minute ones.
+                chart(
+                    "Sea level, Hanko",
+                    "mdi:waves",
+                    48,
+                    [
+                        {"entity": "sensor.hanko_water_level", "name": "Measured", "factor": 0.1, "color": "blue"},
                         {
                             "entity": "sensor.hanko_sea_level_forecast",
                             "name": "Forecast",
-                            "stroke_dash": 3,
-                            "data_generator": (
-                                "return entity.attributes.forecast.map((entry) => [new Date(entry.time).getTime(), entry.value]);"
-                            ),
-                            "show": {"in_header": False},
+                            "attribute": "forecast",
+                            "hours_back": 5,
+                            "hours_ahead": 48,
+                            "color": "blue",
+                            "dashed": True,
                         },
                     ],
-                    "yaxis": [{"min": -10, "max": 50, "apex_config": {"tickAmount": 3, "labels": {"formatter": fmt("cm", 0)}}}],
-                },
-                line_chart(
-                    "Water temperature",
-                    "90d",
-                    [
-                        {"entity": "sensor.northern_baltic_water_temperature", "name": "Northern Baltic", "color": "orange"},
-                        {"entity": "sensor.hanko_water_temperature", "name": "Hanko"},
-                        {"entity": "sensor.gulf_of_finland_water_temperature", "name": "Gulf of Finland"},
-                        {"entity": "sensor.helsinki_water_temperature", "name": "Helsinki"},
-                    ],
-                    fmt("°C", 0),
-                    period="day",
-                    xaxis_format="d MMM",
-                    kind="max",
+                    period="hour",
+                    unit="cm",
+                    decimals=0,
                 ),
-                line_chart(
-                    "Wave height",
-                    "7d",
+                chart(
+                    "Water temperature",
+                    "mdi:thermometer-water",
+                    2160,
                     [
-                        {
-                            "entity": "sensor.northern_baltic_wave_height",
-                            "name": "Northern Baltic",
-                            "color": "orange",
-                            "float_precision": 1,
-                        },
-                        {"entity": "sensor.gulf_of_finland_wave_height", "name": "Gulf of Finland", "float_precision": 1},
+                        {"entity": "sensor.northern_baltic_water_temperature", "name": "Northern Baltic", "statistic": "max"},
+                        {"entity": "sensor.hanko_water_temperature", "name": "Hanko", "statistic": "max"},
+                        {"entity": "sensor.gulf_of_finland_water_temperature", "name": "Gulf of Finland", "statistic": "max"},
+                        {"entity": "sensor.helsinki_water_temperature", "name": "Helsinki", "statistic": "max"},
                     ],
-                    fmt("m", 1),
-                    yaxis={"min": 0, "max": 3},
+                    layout="values",
+                    decimals=1,
+                    chart_rows=3,
+                ),
+                chart(
+                    "Wave height",
+                    "mdi:waves",
+                    168,
+                    [
+                        {"entity": "sensor.northern_baltic_wave_height", "name": "Northern Baltic", "color": "blue"},
+                        {"entity": "sensor.gulf_of_finland_wave_height", "name": "Gulf of Finland", "color": "orange"},
+                    ],
+                    layout="values",
+                    decimals=1,
+                    soft_min=0,
+                    chart_rows=3,
                 ),
                 {"type": "heading", "heading": "Sun", "icon": "mdi:weather-sunny"},
                 {
@@ -854,11 +791,11 @@ def main():
     states[WARNING_MAP] = warning_map()
     plan = {
         "resources": [
-            "https://github.com/RomRider/apexcharts-card/releases/download/v2.2.3/apexcharts-card.js",
             "https://github.com/benjamin-dcs/gauge-card-pro/releases/download/v2.5.0/gauge-card-pro.js",
             "../../hass-cards/compact-rain-gauge-card/dist/compact-rain-gauge-card.js",
             "../../hass-cards/compact-uv-index-card/dist/compact-uv-index-card.js",
             "../../hass-cards/map-feed-card/dist/map-feed-card.js",
+            "../../hass-cards/sensor-chart-card/dist/sensor-chart-card.js",
             "custom_components/fmi_open_data/www/fmi-warnings-card.js",
         ],
         "clock": CLOCK.isoformat(),
