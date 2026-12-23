@@ -158,6 +158,20 @@ def _series(root: ElementTree.Element) -> list[dict[str, Any]]:
     return series
 
 
+def _series_rows(series: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One station's series as _coverage_rows gives them, a parameter without a value at a row's time as None."""
+    parameters = [item["parameter"] for item in series]
+    rows: dict[datetime, dict[str, Any]] = {}
+    for item in series:
+        for time, value in item["values"]:
+            row = rows.setdefault(time, {"time": time, **dict.fromkeys(parameters)})
+            try:
+                row[item["parameter"]] = float(value)
+            except ValueError as exception:
+                raise FMIException(f"FMI's response has {value} as {item['parameter']}") from exception
+    return [rows[time] for time in sorted(rows)]
+
+
 def description_kind(query_id: str) -> str:
     """Which of FMI's two parameter descriptions covers the query."""
     return "forecast" if "::forecast" in query_id else "observation"
@@ -291,6 +305,10 @@ class FMISession:
         The station is None when the response has no data at all.
         """
         root = self._xml(feature_url(lang, params))
+        if params["storedquery_id"].endswith(TIMEVALUEPAIR):
+            series = _series(root)
+            station = {key: series[0][key] for key in ("name", "latitude", "longitude")} if series else None
+            return station, _series_rows(series)
         point = root.find(".//gml:MultiPoint//gml:Point", NAMESPACES)
         station = None
         if point is not None:

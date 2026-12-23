@@ -15,20 +15,22 @@ from custom_components.fmi_open_data.session import FMIException, FMINoData, FMI
 
 # A real response for Lappeenranta airport (fmisid 101237): seven hourly rows from 2026-10-15T10:00Z.
 OBSERVATIONS = (Path(__file__).parent / "fixtures" / "fmi_observations.xml").read_bytes()
+SEA_ICE = (Path(__file__).parent / "fixtures" / "fmi_sea_ice.xml").read_bytes()
 NOW = "2026-10-15T16:30:00+00:00"
 
 
 class FakeSession(FMISession):
-    def __init__(self, failure: FMIException | None = None):
+    def __init__(self, failure: FMIException | None = None, answer: bytes = OBSERVATIONS):
         super().__init__()
         self.failure = failure
+        self.answer = answer
         self.urls: list[str] = []
 
     def get_document(self, url: str) -> bytes:
         self.urls.append(url)
         if self.failure is not None:
             raise self.failure
-        return OBSERVATIONS
+        return self.answer
 
     def asked(self) -> dict[str, str]:
         return {key: values[0] for key, values in parse_qs(urlsplit(self.urls[-1]).query).items()}
@@ -88,6 +90,32 @@ async def test_a_time_without_a_zone_is_local_and_a_format_suffix_is_ignored(has
     assert asked["starttime"] == "2026-09-30 21:00:00"
     assert asked["endtime"] == "2026-10-08 00:00:00"
     assert asked["timestep"] == "60"
+
+
+@pytest.mark.parametrize("form", ["", "::timevaluepair"])
+async def test_sea_ice_is_read_in_the_only_form_fmi_has_of_it(hass: HomeAssistant, entry, monkeypatch, form: str):
+    session = _use(monkeypatch, FakeSession(answer=SEA_ICE))
+    response = await _call(hass, query=f"fmi::observations::seaice::manual{form}", station=100655, parameters=["ICE_PT1S_INSTANT"])
+
+    assert session.asked()["storedquery_id"] == "fmi::observations::seaice::manual::timevaluepair"
+    assert response["query"] == "fmi::observations::seaice::manual"
+    assert response["station"] == {"fmisid": 100655, "name": "Helsinki pohjoissatama", "latitude": 60.17, "longitude": 24.965}
+    assert response["observations"] == [
+        {"time": "2026-01-20T08:00:00+00:00", "ICE_PT1S_INSTANT": 12.0, "SNDICE_PT1M_AVG": 2.0},
+        {"time": "2026-01-27T08:00:00+00:00", "ICE_PT1S_INSTANT": None, "SNDICE_PT1M_AVG": 5.0},
+        {"time": "2026-02-03T08:00:00+00:00", "ICE_PT1S_INSTANT": 18.0, "SNDICE_PT1M_AVG": None},
+    ]
+
+
+async def test_a_summer_without_sea_ice_is_an_empty_list(hass: HomeAssistant, entry, monkeypatch):
+    empty = (
+        b'<wfs:FeatureCollection numberMatched="0" numberReturned="0" xmlns:wfs="http://www.opengis.net/wfs/2.0"></wfs:FeatureCollection>'
+    )
+    _use(monkeypatch, FakeSession(answer=empty))
+    response = await _call(hass, query="fmi::observations::seaice::manual", station=100655, parameters=["ICE_PT1S_INSTANT"])
+
+    assert response["station"] == {"fmisid": 100655}
+    assert response["observations"] == []
 
 
 @pytest.mark.parametrize(

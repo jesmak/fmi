@@ -11,7 +11,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from .const import API_TIME_FORMAT, CONF_LANG, DOMAIN
-from .session import FMIException, FMINoData, FMIRefused, FMISession
+from .session import TIMEVALUEPAIR, FMIException, FMINoData, FMIRefused, FMISession
 
 SERVICE_GET_OBSERVATIONS = "get_observations"
 
@@ -22,7 +22,9 @@ ATTR_START = "start"
 ATTR_END = "end"
 ATTR_TIMESTEP = "timestep"
 
-FORMATS = ("::multipointcoverage", "::simple", "::timevaluepair")
+FORMATS = ("::multipointcoverage", "::simple", TIMEVALUEPAIR)
+# The one observation query FMI publishes only as ::timevaluepair (checked 2026-12-23).
+SERIES_QUERY = "fmi::observations::seaice::manual"
 
 # The values go into FMI's URL as they are, so anything that would change its meaning (&, #, %) is refused.
 GET_OBSERVATIONS_SCHEMA = vol.Schema(
@@ -42,7 +44,7 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=dt_util.get_default_time_zone())
 
 
-def _query_id(query: str) -> str:
+def _query(query: str) -> str:
     query = query.strip()
     for suffix in FORMATS:
         query = query.removesuffix(suffix)
@@ -50,7 +52,7 @@ def _query_id(query: str) -> str:
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="not_an_observation_query", translation_placeholders={"query": query}
         )
-    return f"{query}::multipointcoverage"
+    return query
 
 
 def async_setup_services(hass: HomeAssistant) -> None:
@@ -59,14 +61,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
         if not entries:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
 
-        query_id = _query_id(call.data[ATTR_QUERY])
+        query = _query(call.data[ATTR_QUERY])
         end = _aware(call.data[ATTR_END]) if ATTR_END in call.data else dt_util.utcnow()
         start = _aware(call.data[ATTR_START]) if ATTR_START in call.data else end - timedelta(hours=24)
         if start >= end:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="start_after_end")
 
         params: dict[str, Any] = {
-            "storedquery_id": query_id,
+            "storedquery_id": query + (TIMEVALUEPAIR if query == SERIES_QUERY else "::multipointcoverage"),
             "fmisid": call.data[ATTR_STATION],
             "parameters": ",".join(call.data[ATTR_PARAMETERS]),
             "starttime": dt_util.as_utc(start).strftime(API_TIME_FORMAT),
@@ -85,7 +87,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="connection_problem") from exception
 
         return {
-            "query": query_id.removesuffix("::multipointcoverage"),
+            "query": query,
             # A range with no observations has no station in the response either.
             "station": {"fmisid": call.data[ATTR_STATION], **(station or {})},
             "observations": [{**row, "time": row["time"].isoformat()} for row in rows],
