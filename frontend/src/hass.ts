@@ -15,9 +15,15 @@ interface EntityRegistryEntry {
     translation_key?: string | null;
 }
 
+interface DeviceRegistryEntry {
+    name?: string | null;
+    name_by_user?: string | null;
+}
+
 export interface HomeAssistant {
     states: Record<string, HassEntity | undefined>;
     entities?: Record<string, EntityRegistryEntry | undefined>;
+    devices?: Record<string, DeviceRegistryEntry | undefined>;
     callWS?<T>(message: Record<string, unknown>): Promise<T>;
     language?: string;
     /** `time_zone` is the user's choice between the browser's zone and the server's, `time_format` their clock's. */

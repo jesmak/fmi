@@ -29,7 +29,7 @@
       }
     },
     "create_entry": {
-      "default": "FMI-varoituskortin resurssi on nyt lisätty. Päivitä selain, jotta kortti on käytettävissä ja näkyy korttivalitsimessa."
+      "default": "FMI-varoituskortin ja FMI-merijääkortin resurssit on nyt lisätty. Päivitä selain, jotta kortit ovat käytettävissä ja näkyvät korttivalitsimessa."
     }
   },
   "options": {

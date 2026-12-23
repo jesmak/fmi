@@ -5,7 +5,8 @@
         "../../hass-cards/compact-uv-index-card/dist/compact-uv-index-card.js",
         "../../hass-cards/map-feed-card/dist/map-feed-card.js",
         "../../hass-cards/sensor-chart-card/dist/sensor-chart-card.js",
-        "custom_components/fmi_open_data/www/fmi-warnings-card.js"
+        "custom_components/fmi_open_data/www/fmi-warnings-card.js",
+        "custom_components/fmi_open_data/www/fmi-sea-ice-card.js"
     ],
     "clock": "2026-09-24T14:00:00+03:00",
     "translations": {
@@ -42,7 +43,476 @@
         "sensor.tampere_warning_level": {
             "platform": "fmi_open_data",
             "translation_key": "warning_level"
+        },
+        "sensor.oulu_ice_thickness": {
+            "platform": "fmi_open_data",
+            "device_id": "oulu"
+        },
+        "sensor.port_of_oulu_traffic_restriction": {
+            "platform": "digitraffic_live",
+            "translation_key": "port_restriction",
+            "device_id": "port_of_oulu"
         }
+    },
+    "devices": {
+        "oulu": {
+            "name": "Oulu"
+        },
+        "port_of_oulu": {
+            "name": "Port of Oulu"
+        }
+    },
+    "commands": {
+        "fmi_open_data/sea_ice": [
+            {
+                "with": {
+                    "earlier_winters": 5
+                },
+                "result": {
+                    "winters": [
+                        {
+                            "winter": 2025,
+                            "measurements": [
+                                {
+                                    "time": "2025-12-08T08:00:00+00:00",
+                                    "ice": 6.0,
+                                    "snow": 0.0
+                                },
+                                {
+                                    "time": "2025-12-15T08:00:00+00:00",
+                                    "ice": 11.0,
+                                    "snow": 2.0
+                                },
+                                {
+                                    "time": "2025-12-22T08:00:00+00:00",
+                                    "ice": 17.0,
+                                    "snow": 4.0
+                                },
+                                {
+                                    "time": "2025-12-29T08:00:00+00:00",
+                                    "ice": 22.0,
+                                    "snow": 6.0
+                                },
+                                {
+                                    "time": "2026-01-05T08:00:00+00:00",
+                                    "ice": 29.0,
+                                    "snow": 5.0
+                                },
+                                {
+                                    "time": "2026-01-12T08:00:00+00:00",
+                                    "ice": 36.0,
+                                    "snow": 9.0
+                                },
+                                {
+                                    "time": "2026-01-19T08:00:00+00:00",
+                                    "ice": 41.0,
+                                    "snow": 12.0
+                                },
+                                {
+                                    "time": "2026-01-26T08:00:00+00:00",
+                                    "ice": 47.0,
+                                    "snow": 10.0
+                                },
+                                {
+                                    "time": "2026-02-02T08:00:00+00:00",
+                                    "ice": 52.0,
+                                    "snow": 14.0
+                                },
+                                {
+                                    "time": "2026-02-10T08:00:00+00:00",
+                                    "ice": 58.0,
+                                    "snow": 17.0
+                                },
+                                {
+                                    "time": "2026-02-17T08:00:00+00:00",
+                                    "ice": 61.0,
+                                    "snow": 15.0
+                                },
+                                {
+                                    "time": "2026-02-24T08:00:00+00:00",
+                                    "ice": 66.0,
+                                    "snow": 18.0
+                                },
+                                {
+                                    "time": "2026-03-03T08:00:00+00:00",
+                                    "ice": 69.0,
+                                    "snow": 16.0
+                                }
+                            ]
+                        },
+                        {
+                            "winter": 2024,
+                            "measurements": [
+                                {
+                                    "time": "2024-12-27T08:00:00+00:00",
+                                    "ice": 5.0,
+                                    "snow": 0.0
+                                },
+                                {
+                                    "time": "2025-01-07T08:00:00+00:00",
+                                    "ice": 9.0,
+                                    "snow": 3.0
+                                },
+                                {
+                                    "time": "2025-01-15T08:00:00+00:00",
+                                    "ice": 14.0,
+                                    "snow": 5.0
+                                },
+                                {
+                                    "time": "2025-01-27T08:00:00+00:00",
+                                    "ice": 12.0,
+                                    "snow": 2.0
+                                },
+                                {
+                                    "time": "2025-02-05T08:00:00+00:00",
+                                    "ice": 19.0,
+                                    "snow": 6.0
+                                },
+                                {
+                                    "time": "2025-02-14T08:00:00+00:00",
+                                    "ice": 26.0,
+                                    "snow": 8.0
+                                },
+                                {
+                                    "time": "2025-02-24T08:00:00+00:00",
+                                    "ice": 31.0,
+                                    "snow": 7.0
+                                },
+                                {
+                                    "time": "2025-03-06T08:00:00+00:00",
+                                    "ice": 34.0,
+                                    "snow": 4.0
+                                },
+                                {
+                                    "time": "2025-03-17T08:00:00+00:00",
+                                    "ice": 30.0,
+                                    "snow": 0.0
+                                },
+                                {
+                                    "time": "2025-03-28T08:00:00+00:00",
+                                    "ice": 22.0,
+                                    "snow": 0.0
+                                }
+                            ]
+                        },
+                        {
+                            "winter": 2023,
+                            "measurements": [
+                                {
+                                    "time": "2023-11-24T08:00:00+00:00",
+                                    "ice": 7.0,
+                                    "snow": 1.0
+                                },
+                                {
+                                    "time": "2023-12-04T08:00:00+00:00",
+                                    "ice": 16.0,
+                                    "snow": 4.0
+                                },
+                                {
+                                    "time": "2023-12-14T08:00:00+00:00",
+                                    "ice": 24.0,
+                                    "snow": 8.0
+                                },
+                                {
+                                    "time": "2023-12-27T08:00:00+00:00",
+                                    "ice": 35.0,
+                                    "snow": 11.0
+                                },
+                                {
+                                    "time": "2024-01-08T08:00:00+00:00",
+                                    "ice": 48.0,
+                                    "snow": 14.0
+                                },
+                                {
+                                    "time": "2024-01-19T08:00:00+00:00",
+                                    "ice": 57.0,
+                                    "snow": 18.0
+                                },
+                                {
+                                    "time": "2024-02-01T08:00:00+00:00",
+                                    "ice": 64.0,
+                                    "snow": 21.0
+                                },
+                                {
+                                    "time": "2024-02-13T08:00:00+00:00",
+                                    "ice": 71.0,
+                                    "snow": 19.0
+                                },
+                                {
+                                    "time": "2024-02-26T08:00:00+00:00",
+                                    "ice": 76.0,
+                                    "snow": 22.0
+                                },
+                                {
+                                    "time": "2024-03-11T08:00:00+00:00",
+                                    "ice": 79.0,
+                                    "snow": 15.0
+                                },
+                                {
+                                    "time": "2024-03-24T08:00:00+00:00",
+                                    "ice": 77.0,
+                                    "snow": 8.0
+                                },
+                                {
+                                    "time": "2024-04-08T08:00:00+00:00",
+                                    "ice": 66.0,
+                                    "snow": 0.0
+                                },
+                                {
+                                    "time": "2024-04-19T08:00:00+00:00",
+                                    "ice": 48.0,
+                                    "snow": 0.0
+                                }
+                            ]
+                        },
+                        {
+                            "winter": 2022,
+                            "measurements": [
+                                {
+                                    "time": "2022-12-12T08:00:00+00:00",
+                                    "ice": 8.0,
+                                    "snow": 2.0
+                                },
+                                {
+                                    "time": "2022-12-22T08:00:00+00:00",
+                                    "ice": 15.0,
+                                    "snow": 5.0
+                                },
+                                {
+                                    "time": "2023-01-03T08:00:00+00:00",
+                                    "ice": 21.0,
+                                    "snow": 7.0
+                                },
+                                {
+                                    "time": "2023-01-16T08:00:00+00:00",
+                                    "ice": 20.0,
+                                    "snow": 3.0
+                                },
+                                {
+                                    "time": "2023-01-28T08:00:00+00:00",
+                                    "ice": 28.0,
+                                    "snow": 6.0
+                                },
+                                {
+                                    "time": "2023-02-09T08:00:00+00:00",
+                                    "ice": 37.0,
+                                    "snow": 9.0
+                                },
+                                {
+                                    "time": "2023-02-21T08:00:00+00:00",
+                                    "ice": 43.0,
+                                    "snow": 12.0
+                                },
+                                {
+                                    "time": "2023-03-05T08:00:00+00:00",
+                                    "ice": 49.0,
+                                    "snow": 13.0
+                                },
+                                {
+                                    "time": "2023-03-18T08:00:00+00:00",
+                                    "ice": 52.0,
+                                    "snow": 9.0
+                                },
+                                {
+                                    "time": "2023-04-01T08:00:00+00:00",
+                                    "ice": 46.0,
+                                    "snow": 1.0
+                                },
+                                {
+                                    "time": "2023-04-12T08:00:00+00:00",
+                                    "ice": 33.0,
+                                    "snow": 0.0
+                                }
+                            ]
+                        },
+                        {
+                            "winter": 2021,
+                            "measurements": [
+                                {
+                                    "time": "2021-12-05T08:00:00+00:00",
+                                    "ice": 9.0,
+                                    "snow": 2.0
+                                },
+                                {
+                                    "time": "2021-12-15T08:00:00+00:00",
+                                    "ice": 19.0,
+                                    "snow": 5.0
+                                },
+                                {
+                                    "time": "2021-12-28T08:00:00+00:00",
+                                    "ice": 28.0,
+                                    "snow": 9.0
+                                },
+                                {
+                                    "time": "2022-01-10T08:00:00+00:00",
+                                    "ice": 37.0,
+                                    "snow": 8.0
+                                },
+                                {
+                                    "time": "2022-01-24T08:00:00+00:00",
+                                    "ice": 44.0,
+                                    "snow": 12.0
+                                },
+                                {
+                                    "time": "2022-02-07T08:00:00+00:00",
+                                    "ice": 53.0,
+                                    "snow": 16.0
+                                },
+                                {
+                                    "time": "2022-02-20T08:00:00+00:00",
+                                    "ice": 59.0,
+                                    "snow": 18.0
+                                },
+                                {
+                                    "time": "2022-03-06T08:00:00+00:00",
+                                    "ice": 63.0,
+                                    "snow": 17.0
+                                },
+                                {
+                                    "time": "2022-03-20T08:00:00+00:00",
+                                    "ice": 61.0,
+                                    "snow": 9.0
+                                },
+                                {
+                                    "time": "2022-04-04T08:00:00+00:00",
+                                    "ice": 52.0,
+                                    "snow": 2.0
+                                },
+                                {
+                                    "time": "2022-04-16T08:00:00+00:00",
+                                    "ice": 38.0,
+                                    "snow": 0.0
+                                }
+                            ]
+                        },
+                        {
+                            "winter": 2020,
+                            "measurements": [
+                                {
+                                    "time": "2021-01-11T08:00:00+00:00",
+                                    "ice": 7.0,
+                                    "snow": 2.0
+                                },
+                                {
+                                    "time": "2021-01-21T08:00:00+00:00",
+                                    "ice": 16.0,
+                                    "snow": 5.0
+                                },
+                                {
+                                    "time": "2021-02-01T08:00:00+00:00",
+                                    "ice": 27.0,
+                                    "snow": 9.0
+                                },
+                                {
+                                    "time": "2021-02-13T08:00:00+00:00",
+                                    "ice": 38.0,
+                                    "snow": 12.0
+                                },
+                                {
+                                    "time": "2021-02-24T08:00:00+00:00",
+                                    "ice": 44.0,
+                                    "snow": 10.0
+                                },
+                                {
+                                    "time": "2021-03-08T08:00:00+00:00",
+                                    "ice": 47.0,
+                                    "snow": 6.0
+                                },
+                                {
+                                    "time": "2021-03-21T08:00:00+00:00",
+                                    "ice": 42.0,
+                                    "snow": 1.0
+                                },
+                                {
+                                    "time": "2021-04-02T08:00:00+00:00",
+                                    "ice": 29.0,
+                                    "snow": 0.0
+                                }
+                            ]
+                        }
+                    ]
+                }
+            },
+            {
+                "with": {
+                    "earlier_winters": 0
+                },
+                "result": {
+                    "winters": [
+                        {
+                            "winter": 2025,
+                            "measurements": [
+                                {
+                                    "time": "2025-12-08T08:00:00+00:00",
+                                    "ice": 6.0,
+                                    "snow": 0.0
+                                },
+                                {
+                                    "time": "2025-12-15T08:00:00+00:00",
+                                    "ice": 11.0,
+                                    "snow": 2.0
+                                },
+                                {
+                                    "time": "2025-12-22T08:00:00+00:00",
+                                    "ice": 17.0,
+                                    "snow": 4.0
+                                },
+                                {
+                                    "time": "2025-12-29T08:00:00+00:00",
+                                    "ice": 22.0,
+                                    "snow": 6.0
+                                },
+                                {
+                                    "time": "2026-01-05T08:00:00+00:00",
+                                    "ice": 29.0,
+                                    "snow": 5.0
+                                },
+                                {
+                                    "time": "2026-01-12T08:00:00+00:00",
+                                    "ice": 36.0,
+                                    "snow": 9.0
+                                },
+                                {
+                                    "time": "2026-01-19T08:00:00+00:00",
+                                    "ice": 41.0,
+                                    "snow": 12.0
+                                },
+                                {
+                                    "time": "2026-01-26T08:00:00+00:00",
+                                    "ice": 47.0,
+                                    "snow": 10.0
+                                },
+                                {
+                                    "time": "2026-02-02T08:00:00+00:00",
+                                    "ice": 52.0,
+                                    "snow": 14.0
+                                },
+                                {
+                                    "time": "2026-02-10T08:00:00+00:00",
+                                    "ice": 58.0,
+                                    "snow": 17.0
+                                },
+                                {
+                                    "time": "2026-02-17T08:00:00+00:00",
+                                    "ice": 61.0,
+                                    "snow": 15.0
+                                },
+                                {
+                                    "time": "2026-02-24T08:00:00+00:00",
+                                    "ice": 66.0,
+                                    "snow": 18.0
+                                },
+                                {
+                                    "time": "2026-03-03T08:00:00+00:00",
+                                    "ice": 69.0,
+                                    "snow": 16.0
+                                }
+                            ]
+                        }
+                    ]
+                }
+            }
+        ]
     },
     "states": {
         "sensor.tampere_warning_level": {
@@ -7485,6 +7955,42 @@
                         }
                     ]
                 }
+            }
+        },
+        "sensor.oulu_ice_thickness": {
+            "state": "69",
+            "attributes": {
+                "unit_of_measurement": "cm",
+                "attribution": "Data provided by Finnish Meteorological Institute (FMI)",
+                "query_id": "fmi::observations::seaice::manual::timevaluepair",
+                "parameter": "ICE_PT1S_INSTANT"
+            }
+        },
+        "sensor.port_of_oulu_traffic_restriction": {
+            "state": "restricted",
+            "attributes": {
+                "restrictions": [
+                    {
+                        "start": "2025-12-19T22:00:00+00:00",
+                        "end": "2026-01-09T22:00:00+00:00",
+                        "restriction": "II 2000"
+                    },
+                    {
+                        "start": "2026-01-09T22:00:00+00:00",
+                        "end": "2026-01-24T22:00:00+00:00",
+                        "restriction": "I 2000"
+                    },
+                    {
+                        "start": "2026-01-24T22:00:00+00:00",
+                        "end": "2026-02-14T22:00:00+00:00",
+                        "restriction": "IB 2000"
+                    },
+                    {
+                        "start": "2026-02-14T22:00:00+00:00",
+                        "end": null,
+                        "restriction": "IA 2000"
+                    }
+                ]
             }
         }
     },
@@ -58627,6 +59133,35 @@
             "card": {
                 "type": "custom:fmi-warnings-card",
                 "entity": "sensor.lahti_warning_level"
+            }
+        },
+        {
+            "name": "warnings-line",
+            "width": 400,
+            "card": {
+                "type": "custom:fmi-warnings-card",
+                "entity": "sensor.lahti_warning_level",
+                "layout": "line"
+            }
+        },
+        {
+            "name": "sea-ice-winters",
+            "width": 500,
+            "clock": "2026-03-05T14:00:00+02:00",
+            "card": {
+                "type": "custom:fmi-sea-ice-card",
+                "entity": "sensor.oulu_ice_thickness",
+                "restriction_entity": "sensor.port_of_oulu_traffic_restriction"
+            }
+        },
+        {
+            "name": "sea-ice-this-winter",
+            "width": 500,
+            "clock": "2026-03-05T14:00:00+02:00",
+            "card": {
+                "type": "custom:fmi-sea-ice-card",
+                "entity": "sensor.oulu_ice_thickness",
+                "show_earlier_winters": false
             }
         },
         {

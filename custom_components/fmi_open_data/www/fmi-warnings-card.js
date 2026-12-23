@@ -1,4 +1,4 @@
-/*! fmi-warnings-card 4.4.1 | MIT License */
+/*! fmi-warnings-card 4.5.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key, kind) => {
@@ -704,7 +704,7 @@ var c4 = e5(class extends i5 {
 });
 
 // src/const.ts
-var CARD_VERSION = "4.4.1";
+var CARD_VERSION = "4.5.0";
 var TICK_MS = 6e4;
 var WRITTEN_MS = 1e4;
 var TIMELINE_DAYS = 3;
@@ -824,7 +824,7 @@ var en_default = {
   common: {
     name: "FMI warnings",
     description: "The Finnish Meteorological Institute's weather and sea warnings for a chosen place",
-    invalid_configuration: "Invalid configuration. Choose a warnings sensor of the fmi integration.",
+    invalid_configuration: "Invalid configuration. Choose a warnings sensor of the FMI Open Data integration.",
     removed_options: "These options are no longer in use, {options}. Remove them. The README's section on upgrading tells more.",
     invalid_rows: "Invalid rows. It must be a whole number of at least {min}.",
     invalid_height: "Invalid height. It must be a number of pixels, at least {min}.",
@@ -876,7 +876,7 @@ var en_default = {
   },
   editor: {
     entity: "Warnings sensor",
-    entity_helper: "A warnings sensor of the fmi integration",
+    entity_helper: "A warnings sensor of the FMI Open Data integration",
     layout: "Layout",
     layout_helper: "Full shows every warning. Line is a single row with the warning that matters most.",
     layout_full: "Full",
@@ -895,6 +895,50 @@ var en_default = {
     show_past_helper: "The last three warnings that ended or were cancelled in 30 days",
     list_rows: "Greatest height of the list, in rows",
     list_rows_helper: "Rows mean the rows of a sections view. A list longer than this scrolls."
+  },
+  sea_ice: {
+    name: "FMI sea ice",
+    description: "The thickness of the sea ice at one of the Finnish Meteorological Institute's stations, this winter and the earlier ones",
+    invalid_configuration: "Invalid configuration. Choose an ice thickness sensor of the FMI Open Data integration.",
+    invalid_show_earlier_winters: "Invalid show_earlier_winters. It must be true or false.",
+    title: "Sea ice",
+    no_entity: "Select an ice thickness sensor in the card's settings",
+    not_found: "Ice thickness sensor not found",
+    not_ice: "The selected sensor is not an ice thickness sensor",
+    unavailable: "The measurements are not available right now",
+    measured: "measured {date}",
+    latest: "latest {ice} cm {date}",
+    not_fresh: "No recent measurement",
+    no_measurements: "No measurements yet",
+    winters: "The thickness of the sea ice by winter",
+    winter: "Winter {winter}",
+    last_winter: "Last winter",
+    ice: "Ice {ice} cm",
+    snow: "Snow on the ice {snow} cm",
+    restriction: "Restriction {restriction}",
+    from: "from {date}",
+    unrestricted: "No ice restrictions",
+    port_in_force: "{port} {restriction}, from {date}",
+    port_coming: "{port} {restriction} starts {date}",
+    port_over: "{port}, restriction ended {date}",
+    port_none: "{port}, no restrictions",
+    port_unknown: "{port}, no information",
+    port_not_found: "Port's restriction sensor not found",
+    ice_chart: "FMI's ice chart",
+    editor: {
+      title: "Title",
+      title_helper: "Left empty, the title shown is {title}. If a space is set as its content, the title is hidden.",
+      icon: "Icon",
+      icon_helper: "Left empty, no icon is shown",
+      entity: "Ice thickness sensor",
+      entity_helper: "A station's ice thickness sensor of the FMI Open Data integration",
+      name: "Station's name",
+      name_helper: "Left empty, the name of the sensor's device is shown",
+      restriction_entity: "Port's restriction sensor",
+      restriction_entity_helper: "A port's traffic restriction sensor of the Digitraffic Live integration. Left empty, no restrictions are shown.",
+      show_earlier_winters: "Show earlier winters",
+      show_earlier_winters_helper: "The five winters before this one, and the last winter's line until this one's first measurement"
+    }
   }
 };
 
@@ -903,7 +947,7 @@ var fi_default = {
   common: {
     name: "FMI-varoitukset",
     description: "Ilmatieteen laitoksen s\xE4\xE4- ja merivaroitukset valitulle paikalle",
-    invalid_configuration: "Virheellinen konfiguraatio. Valitse fmi-integraation varoitusanturi.",
+    invalid_configuration: "Virheellinen konfiguraatio. Valitse FMI Open Data -integraation varoitusanturi.",
     removed_options: "N\xE4m\xE4 asetukset eiv\xE4t ole en\xE4\xE4 k\xE4yt\xF6ss\xE4, {options}. Poista ne. Lis\xE4tietoja README:n p\xE4ivitysosiosta.",
     invalid_rows: "Virheellinen rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n {min}.",
     invalid_height: "Virheellinen height. Sen on oltava luku pikselein\xE4, v\xE4hint\xE4\xE4n {min}.",
@@ -955,7 +999,7 @@ var fi_default = {
   },
   editor: {
     entity: "Varoitusanturi",
-    entity_helper: "fmi-integraation varoitusanturi",
+    entity_helper: "FMI Open Data -integraation varoitusanturi",
     layout: "Asettelu",
     layout_helper: "T\xE4ysi n\xE4ytt\xE4\xE4 kaikki varoitukset. Rivi on yksi ainoa rivi, jossa on t\xE4rkein varoitus.",
     layout_full: "T\xE4ysi",
@@ -974,6 +1018,50 @@ var fi_default = {
     show_past_helper: "Kolme viimeisint\xE4 p\xE4\xE4ttynytt\xE4 tai peruttua varoitusta 30 p\xE4iv\xE4n ajalta",
     list_rows: "Listan suurin korkeus rivein\xE4",
     list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivej\xE4. T\xE4t\xE4 pidempi lista vierii."
+  },
+  sea_ice: {
+    name: "FMI-merij\xE4\xE4",
+    description: "Merij\xE4\xE4n paksuus Ilmatieteen laitoksen asemalla t\xE4n\xE4 talvena ja aiempina",
+    invalid_configuration: "Virheellinen konfiguraatio. Valitse FMI Open Data -integraation j\xE4\xE4n paksuuden anturi.",
+    invalid_show_earlier_winters: "Virheellinen show_earlier_winters. Sen on oltava true tai false.",
+    title: "Merij\xE4\xE4",
+    no_entity: "Valitse j\xE4\xE4n paksuuden anturi kortin asetuksista",
+    not_found: "J\xE4\xE4n paksuuden anturia ei l\xF6ydy",
+    not_ice: "Valittu anturi ei ole j\xE4\xE4n paksuuden anturi",
+    unavailable: "Mittaukset eiv\xE4t ole juuri nyt saatavilla",
+    measured: "mitattu {date}",
+    latest: "viimeksi {ice} cm {date}",
+    not_fresh: "Ei tuoretta mittausta",
+    no_measurements: "Ei viel\xE4 mittauksia",
+    winters: "Merij\xE4\xE4n paksuus talvittain",
+    winter: "Talvi {winter}",
+    last_winter: "Viime talvi",
+    ice: "J\xE4\xE4t\xE4 {ice} cm",
+    snow: "Lunta j\xE4\xE4ll\xE4 {snow} cm",
+    restriction: "Rajoitus {restriction}",
+    from: "{date} alkaen",
+    unrestricted: "Ei j\xE4\xE4rajoituksia",
+    port_in_force: "{port} {restriction}, {date} alkaen",
+    port_coming: "{port} {restriction} alkaa {date}",
+    port_over: "{port}, rajoitus p\xE4\xE4ttyi {date}",
+    port_none: "{port}, ei rajoituksia",
+    port_unknown: "{port}, ei tietoa",
+    port_not_found: "Sataman rajoitusanturia ei l\xF6ydy",
+    ice_chart: "FMI:n j\xE4\xE4kartta",
+    editor: {
+      title: "Otsikko",
+      title_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 otsikkona n\xE4ytet\xE4\xE4n {title}. Jos sis\xE4ll\xF6ksi asetetaan v\xE4lily\xF6nti, otsikko piilotetaan.",
+      icon: "Kuvake",
+      icon_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 kuvaketta ei n\xE4ytet\xE4",
+      entity: "J\xE4\xE4n paksuuden anturi",
+      entity_helper: "FMI Open Data -integraation aseman j\xE4\xE4n paksuuden anturi",
+      name: "Aseman nimi",
+      name_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 n\xE4ytet\xE4\xE4n anturin laitteen nimi",
+      restriction_entity: "Sataman rajoitusanturi",
+      restriction_entity_helper: "Digitraffic Live -integraation sataman liikennerajoituksen anturi. Tyhj\xE4ksi j\xE4tettyn\xE4 rajoituksia ei n\xE4ytet\xE4.",
+      show_earlier_winters: "N\xE4yt\xE4 aiemmat talvet",
+      show_earlier_winters_helper: "Viisi edellist\xE4 talvea sek\xE4 viime talven viiva, kunnes t\xE4n\xE4 talvena on mitattu ensimm\xE4isen kerran"
+    }
   }
 };
 
@@ -3043,6 +3131,11 @@ var FmiWarningsCard = class extends i4 {
 
                     .close:hover {
                         background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                        color: var(--primary-text-color);
+                    }
+
+                    .l-tap:hover {
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
                     }
                 }
 
@@ -3207,7 +3300,7 @@ var FmiWarningsCard = class extends i4 {
                     border: none;
                     border-radius: 50%;
                     background: none;
-                    color: var(--primary-text-color);
+                    color: var(--secondary-text-color);
                     cursor: pointer;
                 }
 

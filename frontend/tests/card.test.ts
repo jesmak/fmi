@@ -430,7 +430,7 @@ describe("fmi-warnings-card", () => {
                 entity: ENTITY,
                 ...config,
             } as never);
-        expect(set({ entity: [ENTITY] })).toThrow(/fmi/);
+        expect(set({ entity: [ENTITY] })).toThrow(/FMI Open Data/);
         expect(set({ icon_mode: "none" })).toThrow(/icon_mode/);
         expect(set({ icon_color: "red" })).toThrow(/icon_color/);
         expect(set({ icon_mode: null, icon_color: null })).not.toThrow();

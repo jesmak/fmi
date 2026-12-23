@@ -1,6 +1,6 @@
 {
     "name": "fmi-warnings-card",
-    "description": "The dashboard card that comes with the FMI Open Data integration, for the weather warnings of a place",
+    "description": "The dashboard cards that come with the FMI Open Data integration, for the weather warnings of a place and the sea ice of a station",
     "keywords": [
         "home-assistant",
         "homeassistant",
@@ -9,6 +9,7 @@
         "custom-cards",
         "weather",
         "warnings",
+        "sea-ice",
         "fmi"
     ],
     "type": "module",

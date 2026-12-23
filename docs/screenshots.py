@@ -8,6 +8,7 @@ import json
 import math
 import random
 from datetime import UTC, datetime, timedelta, timezone
+from itertools import pairwise
 from pathlib import Path
 
 random.seed(20260924)
@@ -556,6 +557,42 @@ def air_chart(title: str, entity: str, limits: list[tuple[int, str]], soft_max: 
     return daily_chart(title, "mdi:blur", entity, "Highest hour", named, "Good", decimals=1, soft_max=soft_max)
 
 
+# A winter day for the sea ice card, and made-up winters of ice before it, by the day and the ice's and the snow's centimetres.
+ICE_CLOCK = "2026-03-05T14:00:00+02:00"
+ICE = {
+    2025: "12-08 6 0, 12-15 11 2, 12-22 17 4, 12-29 22 6, 01-05 29 5, 01-12 36 9, 01-19 41 12, 01-26 47 10, 02-02 52 14, 02-10 58 17, "
+    "02-17 61 15, 02-24 66 18, 03-03 69 16",
+    2024: "12-27 5 0, 01-07 9 3, 01-15 14 5, 01-27 12 2, 02-05 19 6, 02-14 26 8, 02-24 31 7, 03-06 34 4, 03-17 30 0, 03-28 22 0",
+    2023: "11-24 7 1, 12-04 16 4, 12-14 24 8, 12-27 35 11, 01-08 48 14, 01-19 57 18, 02-01 64 21, 02-13 71 19, 02-26 76 22, 03-11 79 15, "
+    "03-24 77 8, 04-08 66 0, 04-19 48 0",
+    2022: "12-12 8 2, 12-22 15 5, 01-03 21 7, 01-16 20 3, 01-28 28 6, "
+    "02-09 37 9, 02-21 43 12, 03-05 49 13, 03-18 52 9, 04-01 46 1, 04-12 33 0",
+    2021: "12-05 9 2, 12-15 19 5, 12-28 28 9, 01-10 37 8, 01-24 44 12, "
+    "02-07 53 16, 02-20 59 18, 03-06 63 17, 03-20 61 9, 04-04 52 2, 04-16 38 0",
+    2020: "01-11 7 2, 01-21 16 5, 02-01 27 9, 02-13 38 12, 02-24 44 10, 03-08 47 6, 03-21 42 1, 04-02 29 0",
+}
+RESTRICTIONS = [("2025-12-19", "II 2000"), ("2026-01-09", "I 2000"), ("2026-01-24", "IB 2000"), ("2026-02-14", "IA 2000"), (None, None)]
+
+
+def ice_winter(winter: int) -> dict:
+    rows = [row.split() for row in ICE[winter].split(", ")]
+    return {
+        "winter": winter,
+        "measurements": [
+            {"time": f"{winter + (day < '08')}-{day}T08:00:00+00:00", "ice": float(ice), "snow": float(snow)} for day, ice, snow in rows
+        ],
+    }
+
+
+def ice_shot(name: str, **options) -> dict:
+    return {
+        "name": f"sea-ice-{name}",
+        "width": 500,
+        "clock": ICE_CLOCK,
+        "card": {"type": "custom:fmi-sea-ice-card", "entity": "sensor.oulu_ice_thickness", **options},
+    }
+
+
 def main():
     sea_measured, sea_forecast = sea_level()
     pm25 = particles(2.4, {9.3: 17.0, 21.5: 7.0}, 0.3)
@@ -789,6 +826,28 @@ def main():
     ]
     states |= {f"sensor.{label.lower()}_warning_level": card_place(label) for label in CARD_WARNINGS}
     states[WARNING_MAP] = warning_map()
+    states["sensor.oulu_ice_thickness"] = {
+        "state": "69",
+        "attributes": {
+            "unit_of_measurement": "cm",
+            "attribution": ATTR,
+            "query_id": "fmi::observations::seaice::manual::timevaluepair",
+            "parameter": "ICE_PT1S_INSTANT",
+        },
+    }
+    states["sensor.port_of_oulu_traffic_restriction"] = {
+        "state": "restricted",
+        "attributes": {
+            "restrictions": [
+                {
+                    "start": f"{start}T22:00:00+00:00",
+                    "end": end and f"{end}T22:00:00+00:00",
+                    "restriction": restriction,
+                }
+                for (start, restriction), (end, _) in pairwise(RESTRICTIONS)
+            ]
+        },
+    }
     plan = {
         "resources": [
             "https://github.com/benjamin-dcs/gauge-card-pro/releases/download/v2.5.0/gauge-card-pro.js",
@@ -797,6 +856,7 @@ def main():
             "../../hass-cards/map-feed-card/dist/map-feed-card.js",
             "../../hass-cards/sensor-chart-card/dist/sensor-chart-card.js",
             "custom_components/fmi_open_data/www/fmi-warnings-card.js",
+            "custom_components/fmi_open_data/www/fmi-sea-ice-card.js",
         ],
         "clock": CLOCK.isoformat(),
         "translations": {"fmi_open_data": "custom_components/fmi_open_data/translations"},
@@ -827,7 +887,22 @@ def main():
                 }
             ]
         },
-        "entities": {"sensor.tampere_warning_level": {"platform": "fmi_open_data", "translation_key": "warning_level"}},
+        "entities": {
+            "sensor.tampere_warning_level": {"platform": "fmi_open_data", "translation_key": "warning_level"},
+            "sensor.oulu_ice_thickness": {"platform": "fmi_open_data", "device_id": "oulu"},
+            "sensor.port_of_oulu_traffic_restriction": {
+                "platform": "digitraffic_live",
+                "translation_key": "port_restriction",
+                "device_id": "port_of_oulu",
+            },
+        },
+        "devices": {"oulu": {"name": "Oulu"}, "port_of_oulu": {"name": "Port of Oulu"}},
+        "commands": {
+            "fmi_open_data/sea_ice": [
+                {"with": {"earlier_winters": 5}, "result": {"winters": [ice_winter(winter) for winter in ICE]}},
+                {"with": {"earlier_winters": 0}, "result": {"winters": [ice_winter(2025)]}},
+            ]
+        },
         "states": states,
         "statistics": statistics,
         "shots": [
@@ -838,6 +913,9 @@ def main():
             card_shot("no-timeline", 500, "Lahti", show_timeline=False),
             card_shot("held", 500, "Lahti", title="Weather warnings", rows=3),
             card_shot("narrow", 240, "Lahti"),
+            card_shot("line", 400, "Lahti", layout="line"),
+            ice_shot("winters", restriction_entity="sensor.port_of_oulu_traffic_restriction"),
+            ice_shot("this-winter", show_earlier_winters=False),
             {
                 "name": "warning-map",
                 "width": 1000,

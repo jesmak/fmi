@@ -28,7 +28,8 @@ For a one-off chart or a script, an action reads any station's observations over
 A **warning map** is every area in the country with a warning, as one sensor that
 [Map Feed card](https://github.com/jesmak/map-feed-card) draws on a map.
 
-The integration comes with a [card for its warnings](#warnings-card), which shows a place's warnings on a timeline.
+The integration comes with two cards. The [warnings card](#warnings-card) shows a place's warnings on a timeline, and the
+[sea ice card](#sea-ice-card) shows the thickness of the ice at a coastal station, this winter and the earlier ones.
 
 Two other cards suit its measurements, such as those in the picture above. They are cards of their own, installed
 separately, and need nothing from this integration, as they work with any sensor of their kind.
@@ -46,7 +47,8 @@ No account or API key is needed. FMI's open data service is used anonymously.
 2. Open it and choose Install
 3. Restart Home Assistant
 4. Add FMI Open Data in Settings › Devices & services
-5. Refresh your browser to make the [FMI warnings card](#warnings-card) usable and visible in the card picker
+5. Refresh your browser to make the [FMI warnings card](#warnings-card) and the [FMI sea ice card](#sea-ice-card) usable
+   and visible in the card picker
 
 ### Manual
 
@@ -55,7 +57,8 @@ No account or API key is needed. FMI's open data service is used anonymously.
    folder
 3. Restart Home Assistant
 4. Add FMI Open Data in Settings › Devices & services
-5. Refresh your browser to make the [FMI warnings card](#warnings-card) usable and visible in the card picker
+5. Refresh your browser to make the [FMI warnings card](#warnings-card) and the [FMI sea ice card](#sea-ice-card) usable
+   and visible in the card picker
 
 ## Settings
 
@@ -524,6 +527,54 @@ The levels use Home Assistant's amber, orange and red. A theme can change them:
 | `--fmi-warnings-orange-color` | `var(--orange-color, #ff9800)` |
 | `--fmi-warnings-red-color`    | `var(--red-color, #f44336)`    |
 
+## Sea ice card
+
+<p>
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/sea-ice-winters-light.png#gh-light-mode-only" width="400" alt="The sea ice in Oulu, 69 cm measured on 3 March, on a chart of the winter with the port's traffic restrictions from class II to IA under it, and the five earlier winters each on a lane of its own with its thickest ice">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/sea-ice-winters-dark.png#gh-dark-mode-only" width="400" alt="The sea ice in Oulu, 69 cm measured on 3 March, on a chart of the winter with the port's traffic restrictions from class II to IA under it, and the five earlier winters each on a lane of its own with its thickest ice">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/sea-ice-this-winter-light.png#gh-light-mode-only" width="400" alt="The same card without the earlier winters and the port, a lower card with only this winter's chart">
+<img src="https://raw.githubusercontent.com/jesmak/fmi/main/docs/images/sea-ice-this-winter-dark.png#gh-dark-mode-only" width="400" alt="The same card without the earlier winters and the port, a lower card with only this winter's chart">
+</p>
+
+The integration's other dashboard card shows the thickness of the sea ice at one coastal station. This winter's
+measurements are points on a chart from November to the middle of May, and the five winters before it are under it on
+the same time axis, each with its thickest ice. Pointing at a chart, or moving along it with the arrow keys, shows a
+measurement's day, the ice and the snow on it.
+
+The ice is measured by hand about once a week, so the thickness at the top is shown only for two weeks after its
+measurement. After that the card says there is no recent measurement, with the latest one and its day under the title.
+Until a winter's first measurement, the last winter's line is dotted on the chart in its place, when the earlier winters
+are shown.
+
+The card needs a station with the ice thickness among its measurements (see
+[Adding measurements](#adding-measurements)). It reads the winters straight from FMI, so they are there from the first
+day, however short a time the sensor has existed.
+
+### Port restrictions
+
+With `restriction_entity`, the card also shows the restrictions winter navigation sets on a port's traffic by the ships'
+ice class, under the ice on the same time axis, and the one in force or coming up at the bottom of the card. It is the
+traffic restriction sensor of a port in [Digitraffic Live](https://github.com/jesmak/digitraffic_live), an integration of
+its own. Without it the card has only the ice.
+
+### Sea ice card options
+
+The card has a visual editor with every option. Add **FMI sea ice** from the card picker and choose the station's ice
+thickness sensor.
+
+| Name                   | Type    | Description                                                                                               | Default                         |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `type`                 | string  | `custom:fmi-sea-ice-card`                                                                                 | required                        |
+| `entity`               | string  | A station's ice thickness sensor                                                                          | required                        |
+| `title`                | string  | The title, or a space for none                                                                            | Sea ice                         |
+| `icon`                 | string  | The icon, or an empty one (`icon: ""`) for none                                                           | `mdi:snowflake`                 |
+| `name`                 | string  | The station's name under the title                                                                        | The name of the sensor's device |
+| `restriction_entity`   | string  | A port's traffic restriction sensor of Digitraffic Live ([Port restrictions](#port-restrictions))         |                                 |
+| `show_earlier_winters` | boolean | The five winters before this one, and the last winter's dotted line until this winter's first measurement | `true`                          |
+
+The card is a section wide at least, and a wider one has a longer chart. It is always 7 rows of a sections view tall, or 5
+without the earlier winters.
+
 ## Examples
 
 ### The sea level, measured and forecast
@@ -678,6 +729,8 @@ entity credits FMI in its attribution.
   minutes, downloaded only when it has changed, and shared by every place and warning map. When the feed can't be
   read, a place's last warnings are kept for up to an hour before its entities become unavailable. A warning map
   becomes unavailable at once.
+- **The sea ice card's winters** are read when the card is opened, once an hour while it is open and when its sensor
+  changes, one request a winter. A winter that is over is kept until Home Assistant restarts.
 - **Adding measurements** reads every station query once over Finland to see which stations report what, a small
   request per query, kept for an hour.
 
@@ -687,8 +740,8 @@ The texts are in `custom_components/fmi_open_data/translations/`, one JSON file 
 `fi.json`. To add a language, copy `en.json` to the new language's code and translate the values. FMI's own names of
 queries, parameters and warnings come from FMI in English or Finnish.
 
-The warnings card's texts are in `frontend/src/localize/languages/`, in the same way. The card finds a new file by
-itself and uses it when Home Assistant is set to that language. A text left out falls back to English. A file may
+The cards' texts are in `frontend/src/localize/languages/`, in the same way. The cards find a new file by
+themselves and use it when Home Assistant is set to that language. A text left out falls back to English. A file may
 name a region, such as `pt-br.json`. It is used for `pt-BR`, falling back to a file for the language alone (`pt.json`),
 and then to English.
 
@@ -705,7 +758,7 @@ python3.14 -m venv .venv
 
 The tests run on made-up data and trimmed real responses from FMI's public stations, without network access.
 
-The warnings card is in `frontend/` and requires Node 22.13 or newer:
+The cards are in `frontend/` and require Node 22.13 or newer:
 
 ```
 cd frontend
@@ -713,10 +766,10 @@ npm install
 npm run check
 ```
 
-`npm run check` typechecks, lints, checks formatting, runs the tests and builds
-`custom_components/fmi_open_data/www/fmi-warnings-card.js`, which is the file the integration serves and is committed
-to the repository. The card carries the integration's version from `manifest.json`. To have git refuse a commit whose
-built card doesn't match `frontend/`, run `git config core.hooksPath .githooks` once.
+`npm run check` typechecks, lints, checks formatting, runs the tests and builds `fmi-warnings-card.js` and
+`fmi-sea-ice-card.js` in `custom_components/fmi_open_data/www/`, which are the files the integration serves and are
+committed to the repository. The cards carry the integration's version from `manifest.json`. To have git refuse a commit
+whose built cards don't match `frontend/`, run `git config core.hooksPath .githooks` once.
 
 | Path                                                      | What it contains                                                       |
 | --------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -732,10 +785,11 @@ built card doesn't match `frontend/`, run `git config core.hooksPath .githooks` 
 | `warning_map.py`                                          | The warning areas of the country as a map feed                         |
 | `sensor.py`, `binary_sensor.py`, `event.py`, `weather.py` | The entities                                                           |
 | `services.py`                                             | The `get_observations` action                                          |
+| `sea_ice.py`                                              | The winters of ice for the sea ice card                                |
 | `diagnostics.py`                                          | The diagnostics download, with places left out                         |
-| `card.py`, `www/`                                         | Serving the warnings card and adding it to the dashboards' resources   |
+| `card.py`, `www/`                                         | Serving the cards and adding them to the dashboards' resources         |
 | `translations/<language>.json`                            | Home Assistant UI texts                                                |
-| `frontend/`                                               | The warnings card's source, tests and build                            |
+| `frontend/`                                               | The cards' source, tests and build                                     |
 
 ## Contributing
 

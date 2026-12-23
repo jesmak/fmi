@@ -17,7 +17,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.typing import ConfigType
 
-from .card import async_add_card_resource, async_remove_card_resource, async_serve_card
+from .card import async_add_card_resources, async_remove_card_resources, async_serve_cards
 from .const import (
     CONF_LIGHTNING,
     CONF_MEASUREMENTS,
@@ -34,6 +34,7 @@ from .lightning import FMILightningCoordinator
 from .migration import CONF_MOVE_FROM, async_check_old_folder, async_move_old_entries
 from .normals import FMINormalCoordinator, async_remove_normals, normal_coordinators
 from .query_coordinator import FMIQueryCoordinator
+from .sea_ice import async_register_commands
 from .services import async_setup_services
 from .structure import async_restructure, device_info
 from .warning_coordinator import FMIWarningsCoordinator, WarningFeed
@@ -80,7 +81,8 @@ type FMIConfigEntry = ConfigEntry[FMIRuntimeData]
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_setup_services(hass)
-    await async_serve_card(hass)
+    async_register_commands(hass)
+    await async_serve_cards(hass)
     return True
 
 
@@ -93,7 +95,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: FMIConfigEntry) -> bool:
     # A change saved before the update listener is added below has nothing to reload the entry, so it is looked for then.
     # Taken after the migrations above, which save to the entry themselves and must not reload it.
     modified = entry.modified_at
-    await async_add_card_resource(hass)
+    await async_add_card_resources(hass)
 
     feed = WarningFeed(hass)
     coordinators: list[FMICoordinator] = []
@@ -145,7 +147,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: FMIConfigEntry) -> bool
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: FMIConfigEntry) -> None:
-    await async_remove_card_resource(hass)
+    await async_remove_card_resources(hass)
     await async_remove_normals(hass, entry)
     # Repair issues are not persistent, but they would stay until a restart.
     for domain, issue_id in list(ir.async_get(hass).issues):

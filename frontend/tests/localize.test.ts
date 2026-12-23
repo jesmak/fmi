@@ -39,7 +39,7 @@ describe("languages", () => {
         const named = readdirSync(source)
             .filter((file) => file.endsWith(".ts") && file !== "fade.ts")
             .flatMap((file) => [
-                ...readFileSync(join(source, file), "utf8").matchAll(/"((?:common|editor|levels|line|types)\.[a-z_A-Z]+)"/g),
+                ...readFileSync(join(source, file), "utf8").matchAll(/"((?:common|editor|levels|line|sea_ice|types)\.[a-z_A-Z]+)"/g),
             ])
             .map((match) => match[1]);
         expect(named.length).toBeGreaterThan(15);
@@ -52,6 +52,12 @@ describe("languages", () => {
             ...["entity", "layout", "show_timeline", "show_past", "list_rows"].map((field) => `editor.${field}_helper`),
             ...LAYOUTS.map((layout) => `editor.layout_${layout}`),
         ];
+        // The sea ice card names its texts without the group they are in.
+        const seaIce = ["fmi-sea-ice-card.ts", "sea-ice-editor.ts"]
+            .flatMap((file) => [...readFileSync(join(source, file), "utf8").matchAll(/\btext\((?:\w+ \? )?"(\w+)"(?: : "(\w+)")?/g)])
+            .flatMap(([, ...found]) => found.filter(Boolean).map((key) => `sea_ice.${key}`));
+        expect(seaIce.length).toBeGreaterThan(15);
+        built.push(...seaIce, "sea_ice.port_in_force", "sea_ice.port_coming");
         const missing = [...new Set([...named, ...built])].filter((key) => !english.includes(key));
         expect(missing).toEqual([]);
     });

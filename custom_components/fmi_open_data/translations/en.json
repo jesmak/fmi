@@ -29,7 +29,7 @@
       }
     },
     "create_entry": {
-      "default": "The FMI warnings card's resource has now been added. Refresh your browser to make the card usable and visible in the card picker."
+      "default": "The resources of the FMI warnings card and the FMI sea ice card have now been added. Refresh your browser to make the cards usable and visible in the card picker."
     }
   },
   "options": {

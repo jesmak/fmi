@@ -1327,6 +1327,11 @@ export class FmiWarningsCard extends LitElement {
 
                     .close:hover {
                         background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                        color: var(--primary-text-color);
+                    }
+
+                    .l-tap:hover {
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
                     }
                 }
 
@@ -1491,7 +1496,7 @@ export class FmiWarningsCard extends LitElement {
                     border: none;
                     border-radius: 50%;
                     background: none;
-                    color: var(--primary-text-color);
+                    color: var(--secondary-text-color);
                     cursor: pointer;
                 }
 
