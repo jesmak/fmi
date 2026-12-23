@@ -706,6 +706,7 @@ var c4 = e5(class extends i5 {
 // src/const.ts
 var CARD_VERSION = "4.4.1";
 var TICK_MS = 6e4;
+var WRITTEN_MS = 1e4;
 var TIMELINE_DAYS = 3;
 var PAST_COUNT = 3;
 var PAST_DAYS = 30;
@@ -2085,6 +2086,7 @@ var FmiWarningsCard = class extends i4 {
     clearTimeout(this.slideTimer);
     this.sliding = false;
     this.historyRead = void 0;
+    clearTimeout(this.historyTimer);
     this.resizes?.disconnect();
     cancelAnimationFrame(this.frame ?? 0);
     this.stopFollowing();
@@ -2135,18 +2137,26 @@ var FmiWarningsCard = class extends i4 {
     if (read2 === this.historyRead) {
       return event;
     }
+    const fired = this.historyRead !== void 0 && event === this.historyEvent;
     if (event !== this.historyEvent) {
       this.history = [];
       this.historyEvent = event;
     }
     this.historyRead = read2;
-    if (!event || !hass?.callWS) {
+    clearTimeout(this.historyTimer);
+    if (!event || !read2 || !hass?.callWS) {
       return event;
     }
-    const now = Date.now();
-    hass.callWS({
+    this.fetchHistory(event, read2);
+    if (fired || Date.now() - Date.parse(hass.states[event]?.state ?? "") < WRITTEN_MS) {
+      this.historyTimer = setTimeout(() => this.fetchHistory(event, read2), WRITTEN_MS);
+    }
+    return event;
+  }
+  fetchHistory(event, read2) {
+    this.hass.callWS({
       type: "history/history_during_period",
-      start_time: new Date(now - PAST_DAYS * 864e5).toISOString(),
+      start_time: new Date(Date.now() - PAST_DAYS * 864e5).toISOString(),
       entity_ids: [event],
       minimal_response: false,
       no_attributes: false,
@@ -2167,7 +2177,6 @@ var FmiWarningsCard = class extends i4 {
         }
       }
     );
-    return event;
   }
   render() {
     if (!this.hass || !this.config) {

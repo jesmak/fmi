@@ -6,6 +6,9 @@ export const CARD_VERSION = __CARD_VERSION__;
 /** How often the card redraws between the sensor's updates, so a warning moves from coming up to in force on time. */
 export const TICK_MS = 60_000;
 
+/** The recorder writes the new states every five seconds, and the history doesn't have one before that. */
+export const WRITTEN_MS = 10_000;
+
 /** The timeline shows today and the two days after it. */
 export const TIMELINE_DAYS = 3;
 

@@ -797,6 +797,46 @@ describe("the warnings that have ended", () => {
         expect([...element.shadowRoot!.querySelectorAll(".past .time")].map(text)).toEqual(["peruttu, ke 5.00", "päättyi la 12.00"]);
     });
 
+    it("has every event of an update that fired several at once, when the recorder has written them", async () => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+        // The page's clock is a minute ahead of Home Assistant's.
+        const fired = NOW - 60_000;
+        const [wind, pedestrians] = [WIND, PEDESTRIANS].map((warning, i) => ({
+            issued: { s: "2026-10-19T12:00:00+03:00", a: { event_type: "issued", ...warning } },
+            cancelled: { s: new Date(fired + i).toISOString(), a: { event_type: "cancelled", ...warning } },
+        }));
+        const written = [wind.issued, pedestrians.issued];
+        const state = withHistory(hass("orange", [WIND, PEDESTRIANS]), []);
+        state.callWS = vi.fn(async () => ({ [EVENT]: [...written] })) as never;
+        const element = await card(state);
+        await settled(element);
+        const none = { ...state, states: { ...state.states, ...hass("none", []).states } };
+        element.hass = withLatest(none, pedestrians.cancelled.s, pedestrians.cancelled.a);
+        await settled(element);
+        written.push(wind.cancelled, pedestrians.cancelled);
+        vi.advanceTimersByTime(10_000);
+        await settled(element);
+        element.requestUpdate();
+        await settled(element);
+        const times = [...element.shadowRoot!.querySelectorAll(".past .time")].map(text);
+        expect(times).toEqual(["peruttu, ti 6.00", "peruttu, ma 12.00"]);
+    });
+
+    it("is read once more on a page opened right after an event, and only once otherwise", async () => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+        for (const [age, reads] of [
+            [3_000, 2],
+            [3_600_000, 1],
+        ]) {
+            const state = withLatest(withHistory(hass("none", []), [ENDED]), new Date(Date.now() - age).toISOString(), CANCELLED.a);
+            const element = await card(state);
+            await settled(element);
+            vi.advanceTimersByTime(30_000);
+            await settled(element);
+            expect(state.callWS).toHaveBeenCalledTimes(reads);
+        }
+    });
+
     it("ignores a read that comes back after a newer one has started", async () => {
         const answers: ((value: unknown) => void)[] = [];
         const state = {

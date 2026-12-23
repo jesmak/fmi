@@ -19,6 +19,7 @@ import {
     QUIET_COLOR,
     QUIET_ICON,
     TICK_MS,
+    WRITTEN_MS,
     TYPE_ICONS,
 } from "./const";
 import "./editor";
@@ -90,6 +91,7 @@ export class FmiWarningsCard extends LitElement {
     /** The event entity the history is of. */
     private historyEvent?: string;
     private historyFailed = false;
+    private historyTimer?: ReturnType<typeof setTimeout>;
     /** Set when a tap opens a warning over a held card, so the overlay's close button takes the focus once drawn. */
     private focusOverlay = false;
     /** Set when an open warning's overlay had the focus as the warning went, to give it to the rows. */
@@ -204,6 +206,7 @@ export class FmiWarningsCard extends LitElement {
         this.sliding = false;
         // Read again when back on the page, as events may have come meanwhile.
         this.historyRead = undefined;
+        clearTimeout(this.historyTimer);
         this.resizes?.disconnect();
         cancelAnimationFrame(this.frame ?? 0);
         this.stopFollowing();
@@ -282,18 +285,29 @@ export class FmiWarningsCard extends LitElement {
         if (read === this.historyRead) {
             return event;
         }
+        const fired = this.historyRead !== undefined && event === this.historyEvent;
         if (event !== this.historyEvent) {
             this.history = [];
             this.historyEvent = event;
         }
         this.historyRead = read;
-        if (!event || !hass?.callWS) {
+        clearTimeout(this.historyTimer);
+        if (!event || !read || !hass?.callWS) {
             return event;
         }
-        const now = Date.now();
-        hass.callWS<Record<string, HistoryRow[]>>({
+        this.fetchHistory(event, read);
+        // One update can fire several events at once, and the card is handed only the last of them. The others are read
+        // once the recorder has written them, also when the page was opened right after the update.
+        if (fired || Date.now() - Date.parse(hass.states[event]?.state ?? "") < WRITTEN_MS) {
+            this.historyTimer = setTimeout(() => this.fetchHistory(event, read), WRITTEN_MS);
+        }
+        return event;
+    }
+
+    private fetchHistory(event: string, read: string): void {
+        this.hass!.callWS!<Record<string, HistoryRow[]>>({
             type: "history/history_during_period",
-            start_time: new Date(now - PAST_DAYS * 86_400_000).toISOString(),
+            start_time: new Date(Date.now() - PAST_DAYS * 86_400_000).toISOString(),
             entity_ids: [event],
             minimal_response: false,
             no_attributes: false,
@@ -315,7 +329,6 @@ export class FmiWarningsCard extends LitElement {
                 }
             },
         );
-        return event;
     }
 
     protected render(): TemplateResult | typeof nothing {
