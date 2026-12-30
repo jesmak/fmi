@@ -1068,7 +1068,9 @@ describe("the line layout", () => {
         expect(dialog.open).toBe(true);
         dialog.getBoundingClientRect = () => new DOMRect(10, 100, 320, 200);
         const tap = (target: Element, x: number, y: number) =>
-            target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
+            ["pointerdown", "click"].forEach((type) =>
+                target.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })),
+            );
         // A click the keyboard makes inside it has no place, 0 and 0, outside the dialog's box.
         tap(dialog.querySelector(".overlay-body")!, 0, 0);
         tap(dialog, 50, 150);
@@ -1095,7 +1097,7 @@ describe("the line layout", () => {
         expect(root.querySelector<HTMLDialogElement>("dialog.look-dialog")?.open).toBe(true);
     });
 
-    it("places the dialog at the card, at least 320 px wide and inside the window, ending at the card's bottom near the window's", async () => {
+    it("places the dialog at the card, at least 320 px wide and inside the window, moved up only as far as it must be", async () => {
         const element = await card(hass("orange", [WIND]), LINE);
         const root = element.shadowRoot!;
         const line = root.querySelector<HTMLElement>("ha-card")!;
@@ -1116,8 +1118,8 @@ describe("the line layout", () => {
         expect(await place(new DOMRect(20, 100, 360, 56))).toEqual(["20px", "100px", "360px"]);
         // A narrow card near the window's right edge: 320 px wide, kept 8 px inside the window.
         expect(await place(new DOMRect(250, 100, 140, 56))).toEqual(["72px", "100px", "320px"]);
-        // No room under the card: the dialog ends at its bottom.
-        expect(await place(new DOMRect(20, 600, 360, 56))).toEqual(["20px", "356px", "360px"]);
+        // No room under the card: the dialog ends at the window's edge.
+        expect(await place(new DOMRect(20, 600, 360, 56))).toEqual(["20px", "492px", "360px"]);
     });
 
     it("gives the focus back to the line, and stops following it, when its warning ends while open", async () => {

@@ -24,6 +24,7 @@ import {
 } from "./const";
 import "./editor";
 import {
+    closeBeside,
     lineRest,
     lookDialog,
     lookHeader,
@@ -530,16 +531,6 @@ export class FmiWarningsCard extends LitElement {
         window.removeEventListener("scroll", this.place, true);
     }
 
-    /** A tap on the backdrop, outside the dialog's box, closes it. */
-    private dialogClick = (event: MouseEvent): void => {
-        const dialog = event.currentTarget as HTMLDialogElement;
-        const box = dialog.getBoundingClientRect();
-        const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
-        if (event.target === dialog && outside) {
-            dialog.close();
-        }
-    };
-
     /** The timeline in a band of its own over the list, the warnings' rows and those that have ended, which scrolls when it is long. */
     private content(held: boolean): TemplateResult {
         const { now, shown, keys, past, pastKeys } = this.list;
@@ -699,7 +690,13 @@ export class FmiWarningsCard extends LitElement {
             </div>
             <div class="overlay-body look-scroll">${this.details(warning, level)}</div>`;
         if (inDialog) {
-            return html`<dialog class="look-dialog" aria-label=${warning.event} @close=${this.dialogClosed} @click=${this.dialogClick}>
+            return html`<dialog
+                class="look-dialog"
+                aria-label=${warning.event}
+                @close=${this.dialogClosed}
+                @pointerdown=${closeBeside}
+                @click=${closeBeside}
+            >
                 ${content}
             </dialog>`;
         }
